@@ -1402,5 +1402,9 @@ def static_files(filename):
     return send_from_directory(BASE, filename)
 
 if __name__ == "__main__":
-    print("智慧营销助手启动: http://127.0.0.1:8800")
-    app.run(host="127.0.0.1", port=8800, debug=False)
+    import os
+    # 容器内必须监听 0.0.0.0（Docker 端口转发到容器 IP，非容器回环）；
+    # 本地开发默认 127.0.0.1，可用环境变量 HOST 覆盖。
+    host = os.environ.get("HOST", "0.0.0.0" if os.environ.get("DOCKER") else "127.0.0.1")
+    print(f"智慧营销助手启动: http://{host}:8800")
+    app.run(host=host, port=8800, debug=False)

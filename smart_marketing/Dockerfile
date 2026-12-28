@@ -36,7 +36,7 @@ if [ ! -f /app/data/marketing.db ]; then
   [ -f /app/marketing.db ] && cp /app/marketing.db /app/data/ 2>/dev/null || true
 fi
 ln -sf /app/data/marketing.db /app/marketing.db 2>/dev/null || true
-exec python app.py
+DOCKER=1 exec python app.py
 EOF
 
 CMD ["/app/entrypoint.sh"]
