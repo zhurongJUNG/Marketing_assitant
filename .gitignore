@@ -7,6 +7,7 @@ smart_marketing/models/vosk-cn.zip
 smart_marketing/_chk.js
 smart_marketing/_extracted/
 _extracted/
+snap*.yaml
 *.pyc
 __pycache__/
 .playwright-cli/
