@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>营销助手管理后台</title>
+<style>
+  :root { --pri:#0f766e; --bg:#f1f5f4; --card:#fff; --txt:#1f2430; --sub:#6b7280; --ok:#16a34a; --bad:#dc2626; --line:#e2e8f0; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Microsoft YaHei",system-ui,sans-serif; background:var(--bg); color:var(--txt); font-size:14px; }
+  header { background:linear-gradient(90deg,#0f766e,#115e59); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:17px; font-weight:600; }
+  header a { color:#a7f3d0; font-size:13px; margin-left:auto; text-decoration:none; }
+  nav { display:flex; gap:4px; background:#fff; padding:0 12px; border-bottom:1px solid var(--line); }
+  nav button { border:0; background:none; padding:12px 16px; font-size:14px; cursor:pointer; color:var(--sub); border-bottom:2px solid transparent; }
+  nav button.active { color:var(--pri); border-bottom-color:var(--pri); font-weight:600; }
+  main { max-width:1200px; margin:16px auto; padding:0 12px; }
+  .card { background:var(--card); border-radius:10px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { font-size:15px; margin-bottom:12px; color:var(--pri); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .field { display:flex; flex-direction:column; gap:4px; }
+  .field label { font-size:12px; color:var(--sub); }
+  .field input, .field select, .field textarea { padding:7px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; min-width:100px; }
+  .field textarea { min-width:220px; }
+  .btn { background:var(--pri); color:#fff; border:0; padding:8px 16px; border-radius:6px; font-size:13px; cursor:pointer; }
+  .btn.gray { background:#64748b; } .btn.red { background:var(--bad); } .btn.sm { padding:4px 10px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:7px 9px; text-align:left; border-bottom:1px solid #eef2f1; vertical-align:top; }
+  th { color:var(--sub); font-weight:500; font-size:12px; white-space:nowrap; }
+  .tag { display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; margin:1px; background:#ccfbf1; color:#0f766e; }
+  .tag.lvA { background:#fee2e2; color:#b91c1c; } .tag.lvB { background:#fef3c7; color:#b45309; } .tag.lvC { background:#e0f2fe; color:#0369a1; }
+  .tag.off { background:#f1f5f9; color:#64748b; } .tag.on { background:#dcfce7; color:#15803d; }
+  .tag.voice { background:#ede9fe; color:#6d28d9; }
+  .hint { font-size:12px; color:var(--sub); }
+  .kpi { display:flex; gap:12px; flex-wrap:wrap; }
+  .kpi .item { flex:1; min-width:130px; background:#f0fdfa; border:1px solid #ccfbf1; border-radius:8px; padding:10px; }
+  .kpi .num { font-size:22px; font-weight:700; color:var(--pri); }
+  .kpi .lab { font-size:12px; color:var(--sub); margin-top:2px; }
+  .modal { position:fixed; inset:0; background:rgba(15,23,42,.45); display:none; align-items:center; justify-content:center; z-index:10; }
+  .modal .box { background:#fff; border-radius:12px; padding:20px; width:520px; max-width:92vw; max-height:88vh; overflow:auto; }
+  .modal h3 { margin-bottom:12px; color:var(--pri); font-size:15px; }
+  .bubble-user { background:#e0f2fe; border-radius:8px; padding:6px 10px; margin:4px 0; max-width:70%; }
+  .bubble-bot { background:#f1f5f9; border-radius:8px; padding:6px 10px; margin:4px 0 4px auto; max-width:70%; }
+  .pager { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .empty { color:var(--sub); text-align:center; padding:20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>智慧营销助手 · 管理后台</h1>
+  <span style="font-size:12px;opacity:.8;">产品 / 用户 / 画像 / 日志 / 系统设置</span>
+  <a href="/">← 返回前台</a>
+  <span id="admin-user" style="font-size:13px;color:#a7f3d0;"></span>
+</header>
+<nav id="nav">
+  <button data-page="prod" class="active">产品管理</button>
+  <button data-page="users">用户管理</button>
+  <button data-page="avatar">数字分身</button>
+  <button data-page="prof">用户画像</button>
+  <button data-page="logs">交流日志</button>
+  <button data-page="settings">系统设置</button>
+</nav>
+<main id="main">
+  <div class="card"><div class="kpi" id="kpi"></div></div>
+
+  <!-- 产品管理 -->
+  <section id="page-prod">
+    <div class="card">
+      <h2>产品列表</h2>
+      <div class="row">
+        <div class="field"><label>行业</label>
+          <select id="prod-ind"><option value="">全部</option><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+        <button class="btn" id="btn-prod-load">查询</button>
+        <button class="btn" id="btn-prod-new" style="margin-left:auto;">+ 新增产品</button>
+      </div>
+      <table id="prod-table"><thead><tr>
+        <th>编号</th><th>行业</th><th>名称</th><th>价格</th><th>差异化字段</th><th>卖点</th><th>成单率</th><th>状态</th><th>操作</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- 数字分身 -->
+  <section id="page-avatar" style="display:none;">
+    <div class="card">
+      <h2>销售数字分身（Duix-Avatar）<span class="hint" id="avatar-duix-status"></span></h2>
+      <div class="hint" style="margin-bottom:10px;">分身 = 销售的数字孪生：上传 10 秒左右真人出镜口播视频与参考音频，经 Duix.Avatar（开源数字人）训练后，可用文案驱动分身口播播报。本机未部署 GPU 服务时自动降级为动画数字人。</div>
+      <div class="row">
+        <div class="field"><label>归属销售</label><select id="av-sales"><option value="">全部</option></select></div>
+        <button class="btn" id="btn-av-load">查询</button>
+        <button class="btn" id="btn-av-new" style="margin-left:auto;">+ 新增分身</button>
+      </div>
+      <table id="av-table"><thead><tr>
+        <th>编号</th><th>名称</th><th>归属销售</th><th>形象视频</th><th>参考音频</th><th>声音训练</th><th>状态</th><th>操作</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>分身播报任务</h2>
+      <table id="avt-table"><thead><tr>
+        <th>任务</th><th>分身</th><th>销售</th><th>文案</th><th>状态</th><th>进度</th><th>时间</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- 用户管理 -->
+  <section id="page-users" style="display:none;">
+    <div class="card">
+      <h2>用户管理（市场销售人员 / 消费者 / 系统管理员）</h2>
+      <div class="row">
+        <div class="field"><label>角色</label>
+          <select id="user-role"><option value="">全部</option><option value="sales">销售人员</option><option value="consumer">消费者</option><option value="admin">管理员</option></select></div>
+        <button class="btn" id="btn-user-load">查询</button>
+        <button class="btn" id="btn-user-new" style="margin-left:auto;">+ 新增用户</button>
+      </div>
+      <table id="user-table"><thead><tr>
+        <th>用户名</th><th>角色</th><th>姓名</th><th>手机</th><th>操作</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- 系统设置 -->
+  <section id="page-settings" style="display:none;">
+    <div class="card">
+      <h2>大模型配置（接待分析 / 话术生成 / 质检分析共用）</h2>
+      <div class="row">
+        <div class="field" style="min-width:280px;"><label>Base URL（OpenAI 兼容）</label><input id="set-url" placeholder="https://api.example.com/v1"></div>
+        <div class="field" style="min-width:220px;"><label>API Key</label><input id="set-key" placeholder="sk-...（留***表示不变）"></div>
+        <div class="field" style="min-width:180px;"><label>模型名</label><input id="set-model" placeholder="gpt-4o-mini / spark 等"></div>
+        <button class="btn" id="btn-set-save">保存</button>
+        <button class="btn gray" id="btn-set-test">连通测试</button>
+      </div>
+      <div class="hint" id="set-status"></div>
+    </div>
+    <div class="card">
+      <h2>Duix-Avatar 数字人服务（分身视频合成）</h2>
+      <div class="row">
+        <div class="field" style="min-width:280px;"><label>视频合成 API</label><input id="set-duix-video" placeholder="http://GPU服务器:8383"></div>
+        <div class="field" style="min-width:280px;"><label>TTS / 声音克隆 API</label><input id="set-duix-tts" placeholder="http://GPU服务器:18180"></div>
+        <button class="btn" id="btn-duix-save">保存</button>
+        <button class="btn gray" id="btn-duix-test">连通测试</button>
+      </div>
+      <div class="hint" id="duix-status"></div>
+      <div class="hint">部署：GPU 服务器上 docker-compose 启动 guiji2025/duix.avatar、fish-speech-ziming、fun-asr 三容器后，把地址填到此处。本机无 NVIDIA GPU 时保持降级模式。</div>
+    </div>
+    <div class="card">
+      <h2>分析要点规则（大模型按此规则执行接待分析 / 话术生成 / 质检）</h2>
+      <div class="row">
+        <div class="field"><label>场景</label><select id="rule-scene"><option value="">全部</option><option value="dialog">接待分析</option><option value="script">话术生成</option><option value="qc">质检</option></select></div>
+        <button class="btn" id="btn-rule-load">查询</button>
+        <button class="btn" id="btn-rule-new" style="margin-left:auto;">+ 新增规则</button>
+      </div>
+      <table id="rule-table"><thead><tr><th>ID</th><th>场景</th><th>标题</th><th>内容</th><th>启用</th><th>更新时间</th><th>操作</th></tr></thead><tbody></tbody></table>
+      <div class="hint" style="margin-top:8px;">💡 在新增/编辑规则时，可把粗略想法填入要点草稿，点"AI 辅助增强"由大模型扩写为结构化规则。</div>
+    </div>
+    <!-- 规则编辑弹窗 -->
+    <div class="modal" id="modal-rule"><div class="box">
+      <h3 id="mr-title">新增规则</h3>
+      <div class="row">
+        <div class="field"><label>场景 *</label><select id="mr-scene"><option value="dialog">接待分析</option><option value="script">话术生成</option><option value="qc">质检</option></select></div>
+        <div class="field" style="flex:1;"><label>标题 *</label><input id="mr-title2"></div>
+      </div>
+      <div class="row"><div class="field" style="flex:1;"><label>要点草稿（供 AI 增强）</label><textarea id="mr-draft" placeholder="把粗略想法写在这里，点 AI 辅助增强自动扩写"></textarea></div></div>
+      <div class="row" style="justify-content:flex-end;"><button class="btn gray" id="btn-mr-enhance">AI 辅助增强</button></div>
+      <div class="row"><div class="field" style="flex:1;"><label>规则内容 *（编号化要点）</label><textarea id="mr-content" style="min-height:110px;"></textarea></div></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn gray" onclick="document.getElementById('modal-rule').style.display='none'">取消</button>
+        <button class="btn" id="btn-mr-save">保存</button>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 用户画像 -->
+  <section id="page-prof" style="display:none;">
+    <div class="card">
+      <h2>用户画像（含绑定销售人员）</h2>
+      <div class="row">
+        <div class="field"><label>行业</label>
+          <select id="prof-ind"><option value="">全部</option><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+        <div class="field"><label>绑定销售</label><select id="prof-sales"><option value="">全部</option></select></div>
+        <div class="field"><label>关键词</label><input id="prof-kw" placeholder="姓名/编号/备注"></div>
+        <button class="btn" id="btn-prof-load">查询</button>
+        <button class="btn" id="btn-prof-new" style="margin-left:auto;">+ 新增画像</button>
+      </div>
+      <table id="prof-table"><thead><tr>
+        <th>客户编号</th><th>姓名</th><th>手机</th><th>主要行业</th><th>画像标签</th><th>意向等级</th><th>客户类型</th><th>绑定销售</th><th>备注</th><th>操作</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- 交流日志 -->
+  <section id="page-logs" style="display:none;">
+    <div class="card">
+      <h2>会话列表</h2>
+      <div class="row">
+        <div class="field"><label>行业</label>
+          <select id="sess-ind"><option value="">全部</option><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+        <div class="field"><label>绑定销售</label><select id="sess-sales"><option value="">全部</option></select></div>
+        <button class="btn" id="btn-sess-load">查询</button>
+      </div>
+      <table id="sess-table"><thead><tr>
+        <th>会话ID</th><th>行业</th><th>绑定销售</th><th>客户类型</th><th>轮次</th><th>用户消息数</th><th>最后活跃</th><th>操作</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>日志明细</h2>
+      <div class="row">
+        <div class="field"><label>会话ID</label><input id="log-sid" placeholder="点击会话列表自动填入"></div>
+        <div class="field"><label>绑定销售</label><select id="log-sales"><option value="">全部</option></select></div>
+        <div class="field"><label>关键词</label><input id="log-kw" placeholder="消息内容"></div>
+        <button class="btn" id="btn-log-load">查询</button>
+      </div>
+      <div id="log-list"></div>
+      <div class="pager">
+        <button class="btn sm gray" id="btn-log-prev">上一页</button>
+        <span class="hint" id="log-page-info"></span>
+        <button class="btn sm gray" id="btn-log-next">下一页</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 产品编辑弹窗 -->
+<div class="modal" id="modal-prod"><div class="box">
+  <h3 id="mp-title">新增产品</h3>
+  <div class="row">
+    <div class="field"><label>行业 *</label><select id="mp-ind"><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+    <div class="field"><label>名称 *</label><input id="mp-name"></div>
+    <div class="field"><label>价格(元) *</label><input id="mp-price" type="number"></div>
+  </div>
+  <div class="row">
+    <div class="field"><label>卖点(顿号分隔)</label><input id="mp-features" style="min-width:280px;"></div>
+    <div class="field"><label>成单率0-1</label><input id="mp-hitrate" type="number" step="0.01" value="0.5" style="width:80px;"></div>
+    <div class="field"><label>状态</label><select id="mp-status"><option value="active">上架</option><option value="off">下架</option></select></div>
+  </div>
+  <div class="row" id="mp-attrs-box"></div>
+  <div class="row"><div class="field" style="flex:1;"><label>描述</label><textarea id="mp-desc"></textarea></div></div>
+  <div class="row" style="justify-content:flex-end;">
+    <button class="btn gray" onclick="document.getElementById('modal-prod').style.display='none'">取消</button>
+    <button class="btn" id="btn-mp-save">保存</button>
+  </div>
+  <div class="hint" id="mp-attrs-hint">差异化字段随行业变化：如保险需填保额/险种/年龄区间，商城填品类/送礼对象。</div>
+</div></div>
+
+<!-- 画像编辑弹窗 -->
+<div class="modal" id="modal-prof"><div class="box">
+  <h3 id="mprof-title">新增画像</h3>
+  <div class="row">
+    <div class="field"><label>客户编号</label><input id="mprof-cid" placeholder="留空自动生成"></div>
+    <div class="field"><label>姓名 *</label><input id="mprof-name"></div>
+    <div class="field"><label>手机</label><input id="mprof-phone"></div>
+  </div>
+  <div class="row">
+    <div class="field"><label>主要行业</label><select id="mprof-ind"><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+    <div class="field"><label>意向等级</label><select id="mprof-lv"><option>A</option><option selected>B</option><option>C</option></select></div>
+    <div class="field"><label>客户类型</label><input id="mprof-ctype" placeholder="如 高意向客户"></div>
+    <div class="field"><label>绑定销售</label><select id="mprof-sales"><option value="">未绑定</option></select></div>
+  </div>
+  <div class="row"><div class="field" style="flex:1;"><label>画像标签(逗号分隔)</label><input id="mprof-tags" style="min-width:300px;"></div></div>
+  <div class="row"><div class="field" style="flex:1;"><label>备注</label><textarea id="mprof-note"></textarea></div></div>
+  <div class="row" style="justify-content:flex-end;">
+    <button class="btn gray" onclick="document.getElementById('modal-prof').style.display='none'">取消</button>
+    <button class="btn" id="btn-mprof-save">保存</button>
+  </div>
+</div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let ME = null;
+(function(){
+  // 复用前台登录态（localStorage 跨标签页共享）；未登录则跳前台
+  const u = localStorage.getItem('sm_user');
+  if(u){ try { ME = JSON.parse(u); } catch(e){ ME = null; } }
+  if(!ME || ME.role !== 'admin'){
+    document.body.innerHTML = '<div style="padding:60px;text-align:center;font-size:14px;">请先以管理员身份<a href="/" style="color:#0f766e;">在前台登录</a>（admin/admin123）。</div>';
+    return;
+  }
+  $('#admin-user').textContent = ME.displayName || ME.username;
+})();
+const H = () => ({'Content-Type':'application/json','Authorization':'Bearer ' + (ME ? ME.token : '')});
+const IND_LBL = {insurance:'保险', mall:'商城', telecom:'运营商'};
+const api = async (path, opts={}) => {
+  const r = await fetch('/api/v1' + path, {headers:H(), ...opts});
+  return r.json();
+};
+
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#nav button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('main > section').forEach(s => s.style.display = 'none');
+  $('#page-' + b.dataset.page).style.display = '';
+  if(b.dataset.page === 'users') loadUsers();
+  if(b.dataset.page === 'settings') loadSettings();
+});
+
+// ==================== 销售下拉（画像/日志绑定） ====================
+async function loadSalesOptions(){
+  const d = await api('/admin/users?role=sales');
+  const opts = d.data.list.map(u => `<option value="${u.username}">${u.displayName || u.username}</option>`).join('');
+  ['#prof-sales','#sess-sales','#log-sales'].forEach(sel => {
+    $(sel).innerHTML = '<option value="">全部</option>' + opts;
+  });
+}
+
+async function loadKpi(){
+  const d = await api('/admin/stats');
+  if(d.code !== 0) return;
+  const s = d.data;
+  $('#kpi').innerHTML = `
+    <div class="item"><div class="num">${(s.products||{}).insurance||0}</div><div class="lab">保险产品</div></div>
+    <div class="item"><div class="num">${(s.products||{}).mall||0}</div><div class="lab">商城商品</div></div>
+    <div class="item"><div class="num">${(s.products||{}).telecom||0}</div><div class="lab">运营商套餐</div></div>
+    <div class="item"><div class="num">${s.profiles}</div><div class="lab">用户画像</div></div>
+    <div class="item"><div class="num">${s.sessions}</div><div class="lab">会话数</div></div>
+    <div class="item"><div class="num">${s.logsToday}</div><div class="lab">今日消息</div></div>
+    <div class="item"><div class="num">${s.voiceLogs}</div><div class="lab">语音消息</div></div>`;
+}
+
+// ==================== 数字分身 ====================
+let avCache = [];
+async function loadAvatars(){
+  const params = new URLSearchParams();
+  if($('#av-sales') && $('#av-sales').value) params.set('salesId', $('#av-sales').value);
+  const d = await api('/admin/avatars?' + params.toString());
+  if(d.code !== 0){ alert(d.message); return; }
+  avCache = d.data.list;
+  $('#avatar-duix-status').textContent = d.data.duixAvailable ? '· Duix 服务在线' : '· 降级模式（无GPU服务）';
+  $('#av-table tbody').innerHTML = avCache.map(a => `<tr>
+    <td>${a.avatarId}</td><td>${a.name}</td><td>${a.salesId||'—'}</td>
+    <td style="font-size:11px;max-width:160px;word-break:break-all;">${a.videoUrl||'未上传'}</td>
+    <td style="font-size:11px;max-width:140px;word-break:break-all;">${a.audioUrl||'未上传'}</td>
+    <td>${a.voiceRef ? '<span class="tag on">已训练</span>' : '<span class="tag off">未训练</span>'}</td>
+    <td><span class="tag ${a.status==='active'?'on':'off'}">${a.status==='active'?'启用':'停用'}</span></td>
+    <td>
+      <button class="btn sm" onclick="editAvatar('${a.avatarId}')">编辑</button>
+      ${a.audioUrl && !a.voiceRef ? `<button class="btn sm gray" onclick="trainVoice('${a.avatarId}')">训练声音</button>` : ''}
+      <button class="btn sm red" onclick="delAvatar('${a.avatarId}')">删除</button>
+    </td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无分身</td></tr>';
+  loadAvatarTasks();
+}
+async function loadAvatarTasks(){
+  const d = await api('/avatars/tasks');
+  if(d.code !== 0) return;
+  const st = {pending:'排队', running:'合成中', success:'完成', failed:'失败', fallback:'降级'};
+  $('#avt-table tbody').innerHTML = d.data.list.map(t => `<tr>
+    <td style="font-family:monospace;">${t.taskId}</td>
+    <td>${t.avatarId}</td><td>${t.salesId||'—'}</td>
+    <td style="font-size:12px;max-width:220px;">${t.text}</td>
+    <td><span class="tag ${t.state==='success'?'on':t.state==='failed'?'off':'t'}">${st[t.state]||t.state}</span></td>
+    <td>${t.progress}%</td>
+    <td style="font-size:11px;">${t.updatedAt}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">暂无任务</td></tr>';
+}
+$('#btn-av-load').onclick = loadAvatars;
+$('#av-sales').onchange = loadAvatars;
+$('#btn-av-new').onclick = async () => {
+  const salesD = await api('/admin/users?role=sales');
+  const sales = salesD.data.list;
+  const name = prompt('分身名称（如：王敏的数字分身）：');
+  if(!name) return;
+  const videoUrl = prompt('形象视频路径（GPU 服务器上 10 秒左右真人出镜口播视频）：');
+  if(!videoUrl){ alert('形象视频必填'); return; }
+  const audioUrl = prompt('参考音频路径（可选，用于声音克隆）：', '');
+  let salesId = '';
+  if(ME.role === 'admin'){
+    const pick = prompt('归属销售（' + sales.map(s=>s.username).join('/') + '）：', sales[0] && sales[0].username);
+    if(!sales.some(s=>s.username===pick)){ alert('销售账号无效'); return; }
+    salesId = pick;
+  } else { salesId = ME.username; }
+  const d = await api('/admin/avatars', {method:'POST', body:JSON.stringify({name, videoUrl, audioUrl, salesId})});
+  if(d.code !== 0){ alert(d.message + ' ' + JSON.stringify(d.detail||'')); return; }
+  loadAvatars();
+};
+window.editAvatar = id => {
+  const a = avCache.find(x=>x.avatarId===id);
+  const name = prompt('分身名称：', a.name); if(name===null) return;
+  const videoUrl = prompt('形象视频路径：', a.videoUrl||''); if(videoUrl===null) return;
+  const audioUrl = prompt('参考音频路径：', a.audioUrl||'');
+  api('/admin/avatars', {method:'POST', body:JSON.stringify({avatarId:id, name, videoUrl, audioUrl, salesId:a.salesId})})
+    .then(d => { if(d.code!==0) alert(d.message); else loadAvatars(); });
+};
+window.delAvatar = async id => {
+  if(!confirm('确认删除分身 ' + id + '？')) return;
+  const d = await api('/admin/avatars/' + id, {method:'DELETE'});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadAvatars();
+};
+window.trainVoice = async id => {
+  const a = avCache.find(x=>x.avatarId===id);
+  const d = await api('/avatars/train-voice', {method:'POST', body:JSON.stringify({avatarId:id, audioUrl:a.audioUrl})});
+  if(d.code !== 0){ alert(d.message + ' ' + (d.detail||'')); return; }
+  alert('声音训练完成，分身可用克隆音播报');
+  loadAvatars();
+};
+
+// ==================== 用户管理 ====================
+let userCache = [];
+async function loadUsers(){
+  const role = $('#user-role').value;
+  const d = await api('/admin/users' + (role ? '?role=' + role : ''));
+  if(d.code !== 0){ alert(d.message); return; }
+  userCache = d.data.list;
+  $('#user-table tbody').innerHTML = userCache.map(u => `<tr>
+    <td>${u.username}</td>
+    <td><span class="tag ${u.role==='admin'?'lvA':u.role==='sales'?'lvB':'lvC'}">${{admin:'管理员',sales:'销售人员',consumer:'消费者'}[u.role]}</span></td>
+    <td>${u.displayName||'—'}</td><td>${u.phone||'—'}</td>
+    <td>
+      <button class="btn sm" onclick="editUser('${u.username}')">编辑</button>
+      ${u.username!=='admin'?`<button class="btn sm red" onclick="delUser('${u.username}')">删除</button>`:''}
+    </td></tr>`).join('') || '<tr><td colspan="5" class="empty">无数据</td></tr>';
+}
+$('#btn-user-load').onclick = loadUsers;
+$('#btn-user-new').onclick = () => {
+  const username = prompt('用户名：'); if(!username) return;
+  const password = prompt('密码：'); if(!password) return;
+  let role = '';
+  while(!['admin','sales','consumer'].includes(role)){
+    role = prompt('角色（只能填 admin / sales / consumer）：', role || 'sales');
+    if(role === null) return;   // 取消
+  }
+  const displayName = prompt('姓名：', '');
+  const phone = prompt('手机：', '');
+  api('/admin/users', {method:'POST', body:JSON.stringify({username,password,role,displayName,phone})})
+    .then(d => { if(d.code!==0) alert('新增用户失败：' + d.message + ' ' + JSON.stringify(d.detail||'')); else loadUsers(); });
+};
+window.editUser = username => {
+  const u = userCache.find(x=>x.username===username);
+  const displayName = prompt('姓名：', u.displayName||'');
+  const phone = prompt('手机：', u.phone||'');
+  const password = prompt('新密码（留空不改）：', '');
+  api('/admin/users', {method:'POST', body:JSON.stringify({username, role:u.role, displayName, phone, password})})
+    .then(d => { if(d.code!==0) alert(d.message); else loadUsers(); });
+};
+window.delUser = async username => {
+  if(!confirm('确认删除用户 ' + username + '？')) return;
+  const d = await api('/admin/users/' + username, {method:'DELETE'});
+  if(d.code !== 0){ alert(d.message + ' ' + (d.detail||'')); return; }
+  loadUsers();
+};
+
+// ==================== 系统设置 ====================
+async function loadSettings(){
+  const d = await api('/admin/settings');
+  if(d.code !== 0) return;
+  $('#set-url').value = d.data.llm_base_url || '';
+  $('#set-key').value = d.data.llm_api_key || '';
+  $('#set-model').value = d.data.llm_model || '';
+  $('#set-duix-video').value = d.data.duix_video_api || '';
+  $('#set-duix-tts').value = d.data.duix_tts_api || '';
+  $('#set-status').textContent = d.data.llmConfigured ? '✅ 大模型已配置，接待分析/话术/质检将走大模型' : '⚠️ 未配置大模型，相关功能降级为规则引擎/模板';
+  $('#duix-status').textContent = d.data.duixAvailable ? '✅ Duix 视频合成服务在线，分身可生成口播视频' : '⚠️ Duix 服务不可达，分身播报降级为动画数字人';
+  loadRules();
+}
+$('#btn-set-save').onclick = async () => {
+  const d = await api('/admin/settings', {method:'POST', body:JSON.stringify({
+    llm_base_url: $('#set-url').value, llm_api_key: $('#set-key').value, llm_model: $('#set-model').value})});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadSettings();
+  alert('已保存');
+};
+$('#btn-set-test').onclick = async () => {
+  $('#btn-set-test').disabled = true;
+  const d = await api('/admin/settings/test-llm', {method:'POST', body:'{}'});
+  $('#btn-set-test').disabled = false;
+  $('#set-status').textContent = d.code === 0 ? '✅ ' + d.data.reply : '❌ ' + d.message + ' ' + (d.detail||'');
+};
+$('#btn-duix-save').onclick = async () => {
+  const d = await api('/admin/settings', {method:'POST', body:JSON.stringify({
+    duix_video_api: $('#set-duix-video').value, duix_tts_api: $('#set-duix-tts').value})});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadSettings();
+  loadAvatars();
+  alert('已保存');
+};
+$('#btn-duix-test').onclick = async () => {
+  $('#btn-duix-test').disabled = true;
+  $('#duix-status').textContent = '探测中…';
+  const d = await api('/admin/settings');   // GET 会附带 duixAvailable 探测
+  $('#btn-duix-test').disabled = false;
+  $('#duix-status').textContent = d.data.duixAvailable
+    ? '✅ Duix 视频合成服务在线（' + (d.data.duix_video_api||'') + '）'
+    : '❌ 服务不可达：确认 GPU 服务器已 docker-compose 启动三容器且地址正确';
+};
+let ruleCache = [];
+async function loadRules(){
+  const scene = $('#rule-scene').value;
+  const d = await api('/admin/rules' + (scene ? '?scene=' + scene : ''));
+  if(d.code !== 0) return;
+  ruleCache = d.data.list;
+  $('#rule-table tbody').innerHTML = ruleCache.map(r => `<tr>
+    <td>${r.id}</td><td>${{dialog:'接待分析',script:'话术生成',qc:'质检'}[r.scene]}</td>
+    <td>${r.title}</td><td style="font-size:12px;max-width:380px;">${r.content}</td>
+    <td><span class="tag ${r.enabled?'on':'off'}">${r.enabled?'启用':'停用'}</span></td>
+    <td style="font-size:12px;">${r.updatedAt}</td>
+    <td>
+      <button class="btn sm" onclick="editRule(${r.id})">编辑</button>
+      <button class="btn sm gray" onclick="toggleRule(${r.id},${r.enabled})">${r.enabled?'停用':'启用'}</button>
+      <button class="btn sm red" onclick="delRule(${r.id})">删除</button>
+    </td></tr>`).join('') || '<tr><td colspan="7" class="empty">无规则</td></tr>';
+}
+$('#btn-rule-load').onclick = loadRules;
+let editRuleId = null;
+$('#btn-rule-new').onclick = () => {
+  editRuleId = null;
+  $('#mr-title').textContent = '新增规则';
+  $('#mr-scene').value = 'dialog'; $('#mr-scene').disabled = false;
+  $('#mr-title2').value = ''; $('#mr-draft').value = ''; $('#mr-content').value = '';
+  $('#modal-rule').style.display = 'flex';
+};
+window.editRule = id => {
+  const r = ruleCache.find(x=>x.id===id);
+  editRuleId = id;
+  $('#mr-title').textContent = '编辑规则 #' + id;
+  $('#mr-scene').value = r.scene; $('#mr-scene').disabled = true;
+  $('#mr-title2').value = r.title; $('#mr-content').value = r.content; $('#mr-draft').value = '';
+  $('#modal-rule').style.display = 'flex';
+};
+$('#btn-mr-enhance').onclick = async () => {
+  const draft = $('#mr-draft').value.trim();
+  if(!draft){ alert('请先填写要点草稿'); return; }
+  $('#btn-mr-enhance').disabled = true;
+  $('#btn-mr-enhance').textContent = 'AI 扩写中…';
+  const d = await api('/admin/rules/enhance', {method:'POST', body:JSON.stringify({draft, scene:$('#mr-scene').value})});
+  $('#btn-mr-enhance').disabled = false;
+  $('#btn-mr-enhance').textContent = 'AI 辅助增强';
+  if(d.code !== 0){ alert(d.message + ' ' + (d.detail||'')); return; }
+  $('#mr-content').value = d.data.content;
+};
+$('#btn-mr-save').onclick = async () => {
+  const data = {scene:$('#mr-scene').value, title:$('#mr-title2').value.trim(), content:$('#mr-content').value.trim()};
+  if(editRuleId) data.id = editRuleId;
+  const d = await api('/admin/rules', {method:'POST', body:JSON.stringify(data)});
+  if(d.code !== 0){ alert(d.message + ' ' + JSON.stringify(d.detail||'')); return; }
+  $('#modal-rule').style.display = 'none';
+  loadRules();
+};
+window.toggleRule = async (id, enabled) => {
+  const r = ruleCache.find(x=>x.id===id);
+  const d = await api('/admin/rules', {method:'POST', body:JSON.stringify({...r, enabled: !enabled})});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadRules();
+};
+window.delRule = async id => {
+  if(!confirm('确认删除规则 #' + id + '？')) return;
+  const d = await api('/admin/rules/' + id, {method:'DELETE'});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadRules();
+};
+
+// ==================== 产品 ====================
+let prodCache = [];
+async function loadProducts(){
+  const ind = $('#prod-ind').value;
+  const d = await api('/admin/products' + (ind ? '?industry=' + ind : ''));
+  if(d.code !== 0){ alert(d.message); return; }
+  prodCache = d.data.list;
+  $('#prod-table tbody').innerHTML = prodCache.map(p => {
+    const attrs = Object.entries(p).filter(([k]) =>
+      !['productId','industry','name','price','features','desc','hitRate','status','createdAt','updatedAt','detail'].includes(k))
+      .filter(([k,v]) => v !== null && v !== '' && !(Array.isArray(v)) && typeof v !== 'object');
+    return `<tr>
+      <td>${p.productId}</td><td>${IND_LBL[p.industry]||p.industry}</td><td>${p.name}</td>
+      <td>${p.price}元</td>
+      <td style="font-size:12px;">${attrs.map(([k,v])=>`${k}=${v}`).join('<br>')}</td>
+      <td style="font-size:12px;">${(p.features||[]).join('、')}</td>
+      <td>${Math.round((p.hitRate||0)*100)}%</td>
+      <td><span class="tag ${p.status==='active'?'on':'off'}">${p.status==='active'?'上架':'下架'}</span></td>
+      <td>
+        <button class="btn sm" onclick="editProd('${p.productId}')">编辑</button>
+        <button class="btn sm gray" onclick="toggleProd('${p.productId}','${p.status}')">${p.status==='active'?'下架':'上架'}</button>
+        <button class="btn sm red" onclick="delProd('${p.productId}')">删除</button>
+      </td></tr>`;
+  }).join('') || '<tr><td colspan="9" class="empty">无数据</td></tr>';
+}
+// 行业差异化字段定义（表单）
+const ATTR_DEFS = {
+  insurance: [
+    {k:'type', label:'险种', type:'select', options:['重疾险','医疗险','意外险','教育金','养老年金','寿险']},
+    {k:'coverage', label:'保额(万)', type:'number'},
+    {k:'ageMin', label:'最小年龄', type:'number'},
+    {k:'ageMax', label:'最大年龄', type:'number'},
+    {k:'payYears', label:'缴费年限', type:'number'},
+    {k:'term', label:'保障期', type:'text'},
+  ],
+  mall: [
+    {k:'category', label:'品类', type:'select', options:['数码家电','服饰家居','母婴玩具','美妆个护','健康电器','厨房电器']},
+    {k:'forWho', label:'送礼对象(JSON数组)', type:'text', ph:'["父母","爱人"]'},
+    {k:'rating', label:'好评率0-5', type:'number', step:'0.1'},
+    {k:'sales', label:'月销量', type:'number'},
+  ],
+  telecom: [
+    {k:'data', label:'流量(GB)', type:'number'},
+    {k:'voice', label:'通话(分钟)', type:'number'},
+    {k:'broadband', label:'宽带(M)', type:'number'},
+    {k:'contract', label:'合约(月)', type:'number'},
+  ],
+};
+let editPid = null;
+function openProdModal(p){
+  editPid = p ? p.productId : null;
+  $('#mp-title').textContent = p ? '编辑产品 ' + p.productId : '新增产品';
+  $('#mp-ind').value = p ? p.industry : 'insurance';
+  $('#mp-ind').disabled = !!p;
+  $('#mp-name').value = p ? p.name : '';
+  $('#mp-price').value = p ? p.price : '';
+  $('#mp-features').value = p ? (p.features||[]).join('、') : '';
+  $('#mp-hitrate').value = p ? p.hitRate : 0.5;
+  $('#mp-status').value = p ? p.status : 'active';
+  $('#mp-desc').value = p ? p.desc : '';
+  renderAttrs(p);
+  $('#modal-prod').style.display = 'flex';
+}
+function renderAttrs(p){
+  const ind = $('#mp-ind').value;
+  $('#mp-attrs-box').innerHTML = ATTR_DEFS[ind].map(f => {
+    let v = p ? p[f.k] : '';
+    if(Array.isArray(v)) v = v.join('、');          // forWho 等数组字段转文本回填
+    return `<div class="field"><label>${f.label}</label>${
+      f.type==='select'
+      ? `<select data-attr="${f.k}"><option value="">不限</option>${f.options.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`
+      : `<input data-attr="${f.k}" type="${f.type}" value="${v??''}" ${f.step?`step="${f.step}"`:''} placeholder="${f.ph||''}" style="width:110px;">`
+    }</div>`;
+  }).join('');
+}
+$('#mp-ind').onchange = () => renderAttrs(null);
+$('#btn-prod-new').onclick = () => openProdModal(null);
+window.editProd = id => openProdModal(prodCache.find(p => p.productId === id));
+$('#btn-mp-save').onclick = async () => {
+  const priceRaw = $('#mp-price').value.trim();
+  const priceNum = Number(priceRaw);
+  if(!$('#mp-name').value.trim()){ alert('请填写产品名称'); return; }
+  if(!priceRaw || isNaN(priceNum) || priceNum <= 0){
+    alert('请填写有效价格（大于 0 的数字，当前输入："' + priceRaw + '"）'); return;
+  }
+  const data = {
+    industry: $('#mp-ind').value, name: $('#mp-name').value.trim(),
+    price: priceNum, features: $('#mp-features').value,
+    desc: $('#mp-desc').value, hitRate: Number($('#mp-hitrate').value)||0.5,
+    status: $('#mp-status').value,
+  };
+  if(editPid) data.productId = editPid;
+  document.querySelectorAll('[data-attr]').forEach(el => {
+    let v = el.value;
+    if(v === '') return;
+    if(el.dataset.attr === 'forWho'){
+      // 文本转数组：逗号/顿号/空格分隔均可
+      const items = v.split(/[,，、\s]+/).map(s=>s.trim()).filter(Boolean);
+      if(items.length) data.forWho = items;
+    } else if(!isNaN(Number(v)) && v !== '') v = Number(v);
+    if(el.dataset.attr !== 'forWho') data[el.dataset.attr] = v;
+  });
+  const d = await api('/admin/products', {method:'POST', body:JSON.stringify(data)});
+  if(d.code !== 0){ alert(d.message + ' ' + JSON.stringify(d.detail||'')); return; }
+  $('#modal-prod').style.display = 'none';
+  loadProducts(); loadKpi();
+};
+window.toggleProd = async (id, status) => {
+  const d = await api(`/admin/products/${id}/status`, {method:'POST', body:JSON.stringify({status: status==='active'?'off':'active'})});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadProducts(); loadKpi();
+};
+window.delProd = async id => {
+  if(!confirm('确认删除产品 ' + id + '？')) return;
+  const d = await api('/admin/products/' + id, {method:'DELETE'});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadProducts(); loadKpi();
+};
+$('#btn-prod-load').onclick = loadProducts;
+
+// ==================== 画像 ====================
+let profCache = [];
+async function loadProfiles(){
+  const params = new URLSearchParams();
+  if($('#prof-ind').value) params.set('industry', $('#prof-ind').value);
+  if($('#prof-sales').value) params.set('salesId', $('#prof-sales').value);
+  if($('#prof-kw').value) params.set('keyword', $('#prof-kw').value);
+  const d = await api('/admin/profiles?' + params.toString());
+  if(d.code !== 0){ alert(d.message); return; }
+  profCache = d.data.list;
+  $('#prof-table tbody').innerHTML = profCache.map(p => `<tr>
+    <td>${p.customerId}</td><td>${p.name}</td><td>${p.phone||'—'}</td>
+    <td>${IND_LBL[p.industry]||p.industry}</td>
+    <td>${(p.tags||[]).map(t=>`<span class="tag">${t}</span>`).join('')}</td>
+    <td><span class="tag lv${p.intentLevel}">${p.intentLevel}</span></td>
+    <td>${p.customerType||'—'}</td>
+    <td>${p.salesId||'未绑定'}</td>
+    <td style="font-size:12px;">${p.note||'—'}</td>
+    <td>
+      <button class="btn sm" onclick="editProf('${p.customerId}')">编辑</button>
+      <button class="btn sm red" onclick="delProf('${p.customerId}')">删除</button>
+    </td></tr>`).join('') || '<tr><td colspan="10" class="empty">无数据</td></tr>';
+}
+let editCid = null;
+$('#btn-prof-new').onclick = async () => {
+  editCid = null;
+  $('#mprof-title').textContent = '新增画像';
+  ['mprof-cid','mprof-name','mprof-phone','mprof-tags','mprof-note','mprof-ctype'].forEach(id => $('#'+id).value = '');
+  const d = await api('/admin/users?role=sales');
+  $('#mprof-sales').innerHTML = '<option value="">未绑定</option>' + d.data.list.map(u=>`<option value="${u.username}">${u.displayName||u.username}</option>`).join('');
+  $('#modal-prof').style.display = 'flex';
+};
+window.editProf = async id => {
+  const p = profCache.find(x => x.customerId === id);
+  editCid = id;
+  $('#mprof-title').textContent = '编辑画像 ' + id;
+  $('#mprof-cid').value = p.customerId; $('#mprof-cid').disabled = true;
+  $('#mprof-name').value = p.name; $('#mprof-phone').value = p.phone||'';
+  $('#mprof-ind').value = p.industry; $('#mprof-lv').value = p.intentLevel;
+  $('#mprof-ctype').value = p.customerType||'';
+  $('#mprof-tags').value = (p.tags||[]).join(','); $('#mprof-note').value = p.note||'';
+  const d = await api('/admin/users?role=sales');
+  $('#mprof-sales').innerHTML = '<option value="">未绑定</option>' + d.data.list.map(u=>`<option value="${u.username}" ${u.username===p.salesId?'selected':''}>${u.displayName||u.username}</option>`).join('');
+  $('#modal-prof').style.display = 'flex';
+};
+$('#btn-mprof-save').onclick = async () => {
+  const data = {name: $('#mprof-name').value.trim(), phone: $('#mprof-phone').value.trim(),
+    industry: $('#mprof-ind').value, tags: $('#mprof-tags').value,
+    intentLevel: $('#mprof-lv').value, note: $('#mprof-note').value,
+    salesId: $('#mprof-sales').value, customerType: $('#mprof-ctype').value};
+  if(editCid) data.customerId = editCid;
+  const d = await api('/admin/profiles', {method:'POST', body:JSON.stringify(data)});
+  if(d.code !== 0){ alert(d.message + ' ' + JSON.stringify(d.detail||'')); return; }
+  $('#modal-prof').style.display = 'none';
+  loadProfiles(); loadKpi();
+};
+window.delProf = async id => {
+  if(!confirm('确认删除画像 ' + id + '？')) return;
+  const d = await api('/admin/profiles/' + id, {method:'DELETE'});
+  if(d.code !== 0){ alert(d.message); return; }
+  loadProfiles(); loadKpi();
+};
+$('#btn-prof-load').onclick = loadProfiles;
+
+// ==================== 日志 ====================
+let sessCache = [], logPage = 1, logTotal = 0;
+async function loadSessions(){
+  const params = new URLSearchParams();
+  if($('#sess-ind').value) params.set('industry', $('#sess-ind').value);
+  if($('#sess-sales').value) params.set('salesId', $('#sess-sales').value);
+  const d = await api('/admin/sessions?' + params.toString());
+  if(d.code !== 0){ alert(d.message); return; }
+  sessCache = d.data.list;
+  $('#sess-table tbody').innerHTML = sessCache.map(s => `<tr>
+    <td style="font-family:monospace;">${s.sessionId}</td><td>${IND_LBL[s.industry]||s.industry}</td>
+    <td>${s.salesId||'—'}</td><td>${s.customerType||'—'}</td>
+    <td>${s.turns}</td><td>${s.userTurns}</td><td>${s.lastAt}</td>
+    <td><button class="btn sm" onclick="viewSession('${s.sessionId}')">查看明细</button></td></tr>`).join('')
+    || '<tr><td colspan="8" class="empty">暂无会话，去前台与导购对话后这里会出现记录</td></tr>';
+}
+window.viewSession = sid => {
+  $('#log-sid').value = sid;
+  logPage = 1;
+  loadLogs();
+};
+async function loadLogs(){
+  const params = new URLSearchParams();
+  const sid = $('#log-sid').value.trim(), kw = $('#log-kw').value.trim();
+  if(sid) params.set('sessionId', sid);
+  if(kw) params.set('keyword', kw);
+  if($('#log-sales').value) params.set('salesId', $('#log-sales').value);
+  params.set('page', logPage); params.set('size', 20);
+  const d = await api('/admin/logs?' + params.toString());
+  if(d.code !== 0){ alert(d.message); return; }
+  logTotal = d.data.total;
+  $('#log-page-info').textContent = `第 ${logPage} 页 / 共 ${Math.max(1, Math.ceil(logTotal/20))} 页（${logTotal} 条）`;
+  $('#log-list').innerHTML = d.data.list.map(l => `
+    <div style="border-bottom:1px solid #eef2f1;padding:8px 0;">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="tag ${l.role==='user'?'':'voice'}">${l.role==='user'?'客户':'导购'}</span>
+        ${l.source==='voice'?'<span class="tag voice">语音</span>':''}
+        <span class="hint">${l.createdAt} · ${IND_LBL[l.industry]||l.industry}${l.customerId?' · 客户:'+l.customerId:''}${l.salesId?' · 销售:'+l.salesId:''}${l.customerType?' · '+l.customerType:''}</span>
+      </div>
+      <div class="${l.role==='user'?'bubble-user':'bubble-bot'}" style="margin-top:4px;">${l.text}</div>
+      ${l.slots ? `<div class="hint">槽位：${JSON.stringify(l.slots)}</div>` : ''}
+      ${l.recommendations ? `<div class="hint">推荐：${l.recommendations.map(r=>r.name+'('+r.price+'元,L'+r.level+')').join('、')}</div>` : ''}
+    </div>`).join('') || '<div class="empty">无日志</div>';
+}
+$('#btn-log-prev').onclick = () => { if(logPage > 1){ logPage--; loadLogs(); } };
+$('#btn-log-next').onclick = () => { if(logPage < Math.ceil(logTotal/20)){ logPage++; loadLogs(); } };
+$('#btn-log-load').onclick = () => { logPage = 1; loadLogs(); };
+$('#btn-sess-load').onclick = loadSessions;
+
+// 初始化
+if(ME){
+  loadKpi(); loadProducts(); loadProfiles(); loadSessions(); loadSalesOptions();
+}
+</script>
+</body>
+</html>

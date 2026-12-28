@@ -1,0 +1,17 @@
+# 临时与本地数据
+smart_marketing/marketing.db
+smart_marketing/marketing.db-shm
+smart_marketing/marketing.db-wal
+smart_marketing/test_audio.wav
+smart_marketing/models/vosk-cn.zip
+smart_marketing/_chk.js
+smart_marketing/_extracted/
+_extracted/
+*.pyc
+__pycache__/
+.playwright-cli/
+
+# 训练环境（与本应用无关）
+.venv*/
+results/
+.codewiki/

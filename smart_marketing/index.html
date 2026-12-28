@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智慧营销助手 · 保险智慧营销 + 商城导购</title>
+<style>
+  :root { --pri:#4f46e5; --bg:#f4f5fa; --card:#fff; --txt:#1f2430; --sub:#6b7280; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Microsoft YaHei",system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+  header { background:linear-gradient(90deg,#4f46e5,#7c3aed); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:18px; font-weight:600; }
+  header .badge { font-size:11px; background:rgba(255,255,255,.2); padding:3px 8px; border-radius:10px; }
+  header select { margin-left:auto; padding:6px 10px; border-radius:6px; border:0; font-size:13px; }
+  header .user { display:flex; align-items:center; gap:8px; font-size:13px; }
+  header .user button { background:rgba(255,255,255,.2); border:0; color:#fff; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:12px; }
+  nav { display:flex; gap:4px; background:#fff; padding:0 12px; border-bottom:1px solid #e5e7eb; overflow-x:auto; }
+  nav button { border:0; background:none; padding:12px 16px; font-size:14px; cursor:pointer; color:var(--sub); border-bottom:2px solid transparent; white-space:nowrap; }
+  nav button.active { color:var(--pri); border-bottom-color:var(--pri); font-weight:600; }
+  main { max-width:1100px; margin:16px auto; padding:0 12px; }
+  .card { background:var(--card); border-radius:10px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { font-size:15px; margin-bottom:12px; color:var(--pri); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .field { display:flex; flex-direction:column; gap:4px; min-width:120px; flex:1; }
+  .field label { font-size:12px; color:var(--sub); }
+  .field input, .field select, .field textarea { padding:8px; border:1px solid #d1d5db; border-radius:6px; font-size:14px; }
+  .btn { background:var(--pri); color:#fff; border:0; padding:9px 18px; border-radius:6px; font-size:14px; cursor:pointer; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn.gray { background:#6b7280; } .btn.rec { background:var(--bad); } .btn.sm { padding:4px 10px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:8px 10px; text-align:left; border-bottom:1px solid #eef0f4; }
+  th { color:var(--sub); font-weight:500; font-size:12px; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; margin:2px; }
+  .lv1 { background:#fee2e2; color:#b91c1c; } .lv2 { background:#fef3c7; color:#b45309; } .lv3 { background:#e0f2fe; color:#0369a1; }
+  .tag.t { background:#ede9fe; color:#6d28d9; } .tag.r { background:#fee2e2; color:#b91c1c; } .tag.ok { background:#dcfce7; color:#15803d; }
+  .hint { font-size:12px; color:var(--sub); margin-top:6px; }
+  .section-title { font-size:13px; font-weight:600; margin:10px 0 6px; }
+  textarea.script { width:100%; min-height:110px; padding:10px; border:1px solid #d1d5db; border-radius:6px; font-size:14px; line-height:1.6; }
+  .kpi { display:flex; gap:12px; flex-wrap:wrap; }
+  .kpi .item { flex:1; min-width:110px; background:#f8faff; border:1px solid #eef0f4; border-radius:8px; padding:10px; }
+  .kpi .num { font-size:22px; font-weight:700; color:var(--pri); }
+  .kpi .lab { font-size:12px; color:var(--sub); margin-top:2px; }
+  .ai-mark { font-size:11px; color:#7c3aed; border:1px solid #c4b5fd; padding:1px 6px; border-radius:8px; margin-left:6px; }
+  /* 登录遮罩 */
+  .login-mask { position:fixed; inset:0; background:linear-gradient(135deg,#4f46e5,#7c3aed); display:flex; align-items:center; justify-content:center; z-index:100; }
+  .login-box { background:#fff; border-radius:14px; padding:30px; width:360px; max-width:92vw; }
+  .login-box h2 { color:var(--pri); margin-bottom:6px; font-size:18px; }
+  .login-box .sub { color:var(--sub); font-size:12px; margin-bottom:16px; }
+  .login-box input { width:100%; padding:10px; border:1px solid #d1d5db; border-radius:6px; margin-bottom:10px; font-size:14px; }
+  .login-box .btn { width:100%; }
+  .login-tip { margin-top:12px; font-size:12px; color:var(--sub); line-height:1.7; }
+  /* 产品中心 */
+  .prod-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+  .prod-card { background:#fff; border:1px solid #eef0f4; border-radius:10px; padding:14px; cursor:pointer; transition:.15s; }
+  .prod-card:hover { box-shadow:0 4px 14px rgba(79,70,229,.15); transform:translateY(-2px); }
+  .prod-card b { color:var(--pri); }
+  .prod-price { color:var(--bad); font-weight:700; font-size:16px; margin:4px 0; }
+  /* 详情弹窗 */
+  .modal { position:fixed; inset:0; background:rgba(15,23,42,.5); display:none; align-items:center; justify-content:center; z-index:20; }
+  .modal .box { background:#fff; border-radius:12px; padding:24px; width:640px; max-width:94vw; max-height:88vh; overflow:auto; }
+  .modal h3 { color:var(--pri); margin-bottom:8px; }
+  .detail-sec { margin:12px 0; }
+  .detail-sec h4 { font-size:13px; color:#374151; margin-bottom:6px; }
+  .detail-sec li { font-size:13px; color:#4b5563; line-height:1.8; margin-left:18px; }
+  /* 3D虚拟IP导购员 */
+  .guide-wrap { display:flex; gap:16px; flex-wrap:wrap; }
+  .guide-stage { flex:0 0 240px; background:linear-gradient(160deg,#eef2ff,#fdf4ff); border-radius:12px; padding:16px; text-align:center; }
+  .avatar { width:120px; height:120px; margin:8px auto; }
+  .avatar .head { width:72px; height:80px; background:linear-gradient(145deg,#c7d2fe,#818cf8); border-radius:46% 46% 50% 50%; margin:0 auto; position:relative; box-shadow:0 8px 20px rgba(79,70,229,.35); animation:float 3s ease-in-out infinite; }
+  .avatar .eye { position:absolute; top:34px; width:10px; height:12px; background:#312e81; border-radius:50%; animation:blink 4s infinite; }
+  .avatar .eye.l { left:20px; } .avatar .eye.r { right:20px; }
+  .avatar .mouth { position:absolute; top:52px; left:50%; transform:translateX(-50%); width:16px; height:8px; border-bottom:3px solid #312e81; border-radius:0 0 12px 12px; }
+  .avatar .cheek { position:absolute; top:46px; width:10px; height:6px; background:#fbcfe8; border-radius:50%; opacity:.8; }
+  .avatar .cheek.l { left:12px; } .avatar .cheek.r { right:12px; }
+  .avatar .body { width:96px; height:52px; background:linear-gradient(145deg,#818cf8,#6366f1); border-radius:24px 24px 14px 14px; margin:6px auto 0; }
+  .avatar .neck { width:18px; height:8px; background:#a5b4fc; margin:0 auto; }
+  .avatar.speaking .head { animation:bounce .5s ease-in-out infinite; }
+  .avatar.speaking .mouth { animation:talk .35s ease-in-out infinite; height:12px; }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  @keyframes blink { 0%,92%,100%{transform:scaleY(1)} 96%{transform:scaleY(.1)} }
+  @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)} }
+  @keyframes talk { 0%,100%{width:16px} 50%{width:22px} }
+  .guide-name { font-size:14px; font-weight:600; color:#4338ca; }
+  .guide-status { font-size:12px; color:var(--sub); margin-top:4px; min-height:16px; }
+  .mic-btn { width:64px; height:64px; border-radius:50%; border:0; background:#fff; box-shadow:0 4px 14px rgba(0,0,0,.15); cursor:pointer; margin:10px auto; display:block; font-size:26px; }
+  .mic-btn.rec { background:#fee2e2; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(220,38,38,.4)} 70%{box-shadow:0 0 0 16px rgba(220,38,38,0)} 100%{box-shadow:0 0 0 0 rgba(220,38,38,0)} }
+  .chat { flex:1; min-width:280px; background:#f8fafc; border:1px solid #eef0f4; border-radius:12px; padding:12px; max-height:420px; overflow-y:auto; }
+  .bubble { max-width:80%; padding:8px 12px; border-radius:12px; margin:6px 0; font-size:13px; line-height:1.6; }
+  .bubble.user { background:#e0e7ff; margin-left:auto; }
+  .bubble.bot { background:#fff; border:1px solid #e5e7eb; }
+  .prod-mini { background:#f8faff; border:1px solid #dbeafe; border-radius:10px; padding:10px; margin:8px 0; font-size:13px; cursor:pointer; }
+  .prod-mini b { color:var(--pri); }
+  .log-line { border-bottom:1px solid #eef0f4; padding:8px 0; font-size:13px; }
+  @media (max-width:720px){ .guide-stage { flex:1 1 100%; } }
+</style>
+</head>
+<body>
+<!-- 登录 -->
+<div class="login-mask" id="login-mask">
+  <div class="login-box">
+    <h2>智慧营销助手</h2>
+    <div class="sub">保险智慧营销 + 线上商城导购 · 讯飞模式</div>
+    <input id="lg-user" placeholder="用户名">
+    <input id="lg-pass" type="password" placeholder="密码" onkeydown="if(event.key==='Enter')doLogin()">
+    <button class="btn" onclick="doLogin()">登 录</button>
+    <div class="login-tip">
+      演示账号：管理员 admin/admin123 · 销售 sales1/sales123 · 消费者 consumer1/cons123<br>
+      角色：销售可用接待分析/交流记录/话术/质检/看板；消费者可用语音导购/产品推荐/产品详情；管理员拥有全部权限。
+    </div>
+  </div>
+</div>
+
+<header>
+  <h1>智慧营销助手</h1>
+  <span class="badge" id="role-badge"></span>
+  <select id="industry" style="display:none;">
+    <option value="insurance" selected>保险企业</option>
+    <option value="mall">线上商城</option>
+    <option value="telecom">运营商套餐</option>
+  </select>
+  <div class="user"><span id="user-name"></span><button onclick="logout()">退出</button></div>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+
+<script>
+const $ = s => document.querySelector(s);
+let ME = null;           // {token, username, role, displayName}
+let CUR = 'guide';
+let guideSessionId = null;
+const H = () => ({'Content-Type':'application/json','Authorization':'Bearer ' + (ME?.token || '')});
+const api = async (path, opts={}) => {
+  const r = await fetch('/api/v1' + path, {headers:H(), ...opts});
+  if(r.status === 401 && ME){ logout(); }
+  return r.json();
+};
+const industry = () => $('#industry')?.value || 'insurance';
+
+// ==================== 登录 ====================
+async function doLogin(){
+  const username = $('#lg-user').value.trim(), password = $('#lg-pass').value.trim();
+  if(!username || !password){ alert('请输入用户名和密码'); return; }
+  const r = await fetch('/api/v1/auth/login', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username, password})});
+  const d = await r.json();
+  if(d.code !== 0){ alert(d.message); return; }
+  ME = d.data;
+  localStorage.setItem('sm_token', ME.token);
+  localStorage.setItem('sm_user', JSON.stringify(ME));
+  boot();
+}
+function logout(){
+  ME = null; localStorage.removeItem('sm_token'); localStorage.removeItem('sm_user');
+  location.reload();
+}
+(function(){
+  const t = localStorage.getItem('sm_token'), u = localStorage.getItem('sm_user');
+  if(t && u){ try { ME = JSON.parse(u); boot(); } catch(e){} }
+})();
+
+// ==================== 角色菜单 ====================
+const MENUS = {
+  sales:   [['guide','语音导购'],['products','产品中心'],['dialog','接待分析'],['logs','交流记录'],['calc','产品推荐'],['script','话术助手'],['qc','质检检索'],['board','数据看板'],['customers','我的客户']],
+  consumer:[['guide','语音导购'],['products','产品中心'],['calc','产品推荐']],
+  admin:   [['guide','语音导购'],['products','产品中心'],['dialog','接待分析'],['logs','交流记录'],['calc','产品推荐'],['script','话术助手'],['qc','质检检索'],['board','数据看板'],['customers','客户画像'],['admin','管理后台']],
+};
+function boot(){
+  if(!ME) return;
+  $('#login-mask').style.display = 'none';
+  $('#user-name').textContent = `${ME.displayName || ME.username}（${{sales:'销售',consumer:'消费者',admin:'管理员'}[ME.role]}）`;
+  $('#role-badge').textContent = ME.role === 'sales' ? '销售工作台' : ME.role === 'admin' ? '管理视角' : '顾客导购';
+  $('#industry').style.display = ['sales','admin'].includes(ME.role) ? '' : 'none';
+  const nav = $('#nav');
+  nav.innerHTML = MENUS[ME.role].map(([k,label]) => `<button data-page="${k}">${label}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b => b.onclick = () => showPage(b.dataset.page));
+  showPage(ME.role === 'consumer' ? 'guide' : 'guide');
+}
+function showPage(page){
+  CUR = page;
+  $('#nav').querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.page === page));
+  renderPage(page);
+}
+</script>
+
+<!-- 各页面模板（JS 渲染） -->
+<script>
+const PAGES = {};
+PAGES.guide = () => ME.role === 'sales' ? `
+  <div class="card">
+    <h2>客户会话工作台 <span class="ai-mark">接待消费者咨询 · 可用话术与AI润色</span></h2>
+    <div class="guide-wrap">
+      <div style="flex:0 0 260px;">
+        <div class="card" style="margin-bottom:10px;padding:12px;">
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px;color:var(--pri);">消费者会话</div>
+          <div class="row" style="margin-bottom:6px;">
+            <select id="ws-ind" style="flex:1;padding:5px;font-size:12px;border:1px solid #d1d5db;border-radius:6px;">
+              <option value="">全部行业</option><option value="insurance">保险</option><option value="mall">商城</option><option value="telecom">运营商</option></select>
+            <button class="btn sm" id="btn-ws-load">刷新</button>
+          </div>
+          <div id="ws-list" style="max-height:300px;overflow-y:auto;"></div>
+        </div>
+        <div class="card" style="padding:12px;">
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px;color:var(--pri);">快捷工具</div>
+          <button class="btn sm" id="btn-ws-open-script" style="width:100%;margin-bottom:6px;">打开话术助手生成话术</button>
+          <div class="hint">话术生成后会自动出现在下方"可用话术"。</div>
+        </div>
+      </div>
+      <div style="flex:1;min-width:320px;">
+        <div class="card" style="padding:12px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <b id="ws-title" style="color:var(--pri);font-size:14px;">未选择会话</b>
+            <span class="hint" id="ws-meta"></span>
+          </div>
+          <div class="chat" id="ws-chat" style="max-height:340px;"></div>
+          <div class="section-title" style="font-size:12px;color:var(--sub);">可用话术（来自话术助手）</div>
+          <select id="ws-pick-script" style="width:100%;padding:6px;font-size:12px;border:1px solid #d1d5db;border-radius:6px;">
+            <option value="">— 暂无生成的话术，请先打开话术助手 —</option>
+          </select>
+          <textarea id="ws-input" placeholder="输入要发给消费者的内容，或从上面选话术后点击润色/发送" style="width:100%;min-height:64px;margin-top:8px;padding:8px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn sm gray" id="btn-ws-polish">AI 润色</button>
+            <button class="btn sm" id="btn-ws-send">发送给消费者</button>
+            <span class="hint" id="ws-engine-hint" style="margin-left:auto;"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>` : `
+  <div class="card">
+    <h2>数字分身导购 · Duix-Avatar <span class="ai-mark" id="avatar-engine-mark">检测数字分身中…</span></h2>
+    <div class="guide-wrap">
+      <div class="guide-stage">
+        <video id="avatar-video" style="display:none;width:200px;border-radius:12px;background:#000;" autoplay controls playsinline></video>
+        <div id="avatar-face">
+          <div class="avatar" id="avatar">
+            <div class="head"><div class="eye l"></div><div class="eye r"></div><div class="mouth"></div>
+              <div class="cheek l"></div><div class="cheek r"></div></div>
+            <div class="neck"></div><div class="body"></div>
+          </div>
+        </div>
+        <div class="guide-name" id="avatar-name">小智 · 智能导购</div>
+        <div class="guide-status" id="guide-status">点击麦克风开始语音咨询</div>
+        <button class="mic-btn" id="mic-btn" title="点击开始/停止录音">🎤</button>
+        <div class="hint" id="avatar-mode-hint"></div>
+      </div>
+      <div class="chat" id="chat"></div>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <div class="field" style="flex:3;"><input id="guide-input" placeholder="也可直接输入，如：想给爸妈买个礼物，预算五百以内 / 给孩子买重疾险，预算一年一万"></div>
+      <button class="btn" id="btn-send">发送</button>
+      <button class="btn gray" id="btn-clear">清空对话</button>
+    </div>
+    <div class="hint" id="asr-status">录音经浏览器实时编码为 16k WAV 后上传转写，全链路可用。</div>
+  </div>`;
+
+PAGES.products = () => `
+  <div class="card">
+    <h2>产品中心 <span class="hint" id="prod-ind-label"></span></h2>
+    <div class="row">
+      <div class="field" style="max-width:220px;"><label>行业</label>
+        <select id="pc-ind"><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+      <button class="btn" id="btn-pc-load">查询</button>
+    </div>
+    <div class="prod-grid" id="prod-grid"></div>
+  </div>`;
+
+PAGES.dialog = () => `
+  <div class="card">
+    <h2>接待对话 · 意向与画像分析 <span class="ai-mark" id="dlg-engine"></span></h2>
+    <div class="row" style="margin-bottom:8px;">
+      <div class="field"><label>开始日期</label><input type="date" id="dlg-start"></div>
+      <div class="field"><label>结束日期</label><input type="date" id="dlg-end"></div>
+      <div class="field"><label>客户类型</label><select id="dlg-ctype"><option value="">全部</option><option>高意向客户</option><option>重疾潜在客户</option><option>商城会员</option><option>普通客户</option></select></div>
+      <div class="field"><label>客户姓名/编号</label><input id="dlg-cust" placeholder="如 王女士"></div>
+      <button class="btn" id="btn-dlg-logs">查询历史交流</button>
+    </div>
+    <div id="dlg-log-list" style="max-height:180px;overflow:auto;"></div>
+    <div id="dialog-box" style="margin-top:8px;"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn" id="btn-demo">加载示例对话</button>
+      <button class="btn" id="btn-analyze">用所选记录智能分析</button>
+    </div>
+    <div class="hint">智能分析由系统配置的大模型按后台预置分析要点规则执行；未配置大模型时降级为规则引擎。</div>
+  </div>
+  <div class="card" id="analyze-result" style="display:none;">
+    <h2>分析结论 <span class="ai-mark">AI 生成</span></h2>
+    <div id="analyze-body"></div>
+  </div>`;
+
+PAGES.logs = () => `
+  <div class="card">
+    <h2>交流记录</h2>
+    <div class="row">
+      <div class="field"><label>开始日期</label><input type="date" id="log-start"></div>
+      <div class="field"><label>结束日期</label><input type="date" id="log-end"></div>
+      <div class="field"><label>行业</label><select id="log-ind"><option value="">全部</option><option value="insurance">保险</option><option value="mall">商城</option><option value="telecom">运营商</option></select></div>
+      <div class="field"><label>客户类型</label><select id="log-ctype"><option value="">全部</option><option>高意向客户</option><option>重疾潜在客户</option><option>商城会员</option><option>普通客户</option></select></div>
+      <div class="field"><label>客户姓名/编号</label><input id="log-cust"></div>
+      <div class="field"><label>关键词</label><input id="log-kw"></div>
+      <button class="btn" id="btn-logs-load">查询</button>
+    </div>
+    <div id="log-list2"></div>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn sm gray" id="btn-log2-prev">上一页</button>
+      <span class="hint" id="log2-info"></span>
+      <button class="btn sm gray" id="btn-log2-next">下一页</button>
+    </div>
+  </div>`;
+
+PAGES.calc = () => `
+  <div class="card">
+    <h2>客户需求录入 <span id="calc-ind-label" class="hint"></span></h2>
+    <div class="row" id="calc-fields"></div>
+    <div class="row" style="margin-top:12px;"><button class="btn" id="btn-calc">智能推荐</button></div>
+  </div>
+  <div class="card" id="calc-result" style="display:none;">
+    <h2>推荐结果</h2>
+    <table id="calc-table"><thead><tr><th>位次</th><th>产品</th><th>价格</th><th>等级</th><th>命中</th><th>推荐理由</th><th></th></tr></thead><tbody></tbody></table>
+  </div>`;
+
+PAGES.script = () => `
+  <div class="card">
+    <h2>话术生成 <span class="hint" id="script-engine"></span></h2>
+    <div class="row">
+      <div class="field"><label>行业</label><select id="script-ind"><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+      <div class="field"><label>产品</label><select id="script-pkg"></select></div>
+      <div class="field"><label>推荐等级</label><select id="script-level"><option value="1">1 强推荐</option><option value="2" selected>2 推荐</option><option value="3">3 可选</option></select></div>
+      <div class="field"><label>画像标签(逗号分隔)</label><input id="script-tags" placeholder="有孩家庭,预算明确"></div>
+      <button class="btn" id="btn-script">生成话术</button>
+    </div>
+    <div class="hint" id="guide-pick-tip">提示：可在<a href="#" onclick="showPage('guide');return false;" style="color:var(--pri);">语音导购</a>对话中的推荐卡片点击"选用话术"带过来。</div>
+  </div>
+  <div class="card" id="script-result" style="display:none;">
+    <h2>话术 <span class="ai-mark">AI 生成 · 可编辑</span></h2>
+    <textarea class="script" id="script-text"></textarea>
+    <div class="section-title">要点结构</div><div id="script-points"></div>
+    <div class="section-title">生成校验</div><div id="script-checks"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn" id="btn-adopt">采纳</button>
+      <button class="btn gray" id="btn-reject">不采纳</button>
+    </div>
+  </div>`;
+
+PAGES.qc = () => `
+  <div class="card">
+    <h2>质检智能分析 <span class="ai-mark" id="qc-engine"></span></h2>
+    <div class="row"><div class="field" style="flex:3;"><label>待检文本（每行一条，可粘贴销售话术或对话）</label>
+      <textarea id="qc-text" style="min-height:80px;">这款重疾险肯定稳赚不赔，保本保息</textarea></div></div>
+    <div class="row" style="margin-top:10px;"><button class="btn" id="btn-qc">执行质检</button></div>
+    <div id="qc-items" style="margin-top:10px;"></div>
+  </div>
+  <div class="card" id="qc-result" style="display:none;"><h2>质检结论</h2><div id="qc-body"></div></div>`;
+
+PAGES.board = () => `
+  <div class="card"><h2>经营概览</h2><div class="kpi" id="board-kpi"></div></div>
+  <div class="card"><h2>客户关注点 TOP5</h2><table id="board-concern"><thead><tr><th>关注点</th><th>提及次数</th></tr></thead><tbody></tbody></table></div>
+  <div class="card"><h2>产品历史成单率</h2><table id="board-pkg"><thead><tr><th>产品</th><th>价格</th><th>成单率</th><th>卖点</th></tr></thead><tbody></tbody></table></div>`;
+
+PAGES.customers = () => `
+  <div class="card">
+    <h2>我的客户画像</h2>
+    <div class="row">
+      <div class="field"><label>行业</label><select id="cust-ind"><option value="">全部</option><option value="insurance">保险</option><option value="mall">商城</option><option value="telecom">运营商</option></select></div>
+      <div class="field"><label>关键词</label><input id="cust-kw"></div>
+      <button class="btn" id="btn-cust-load">查询</button>
+      <button class="btn" id="btn-cust-new" style="margin-left:auto;">+ 新增客户</button>
+    </div>
+    <table id="cust-table"><thead><tr><th>编号</th><th>姓名</th><th>类型</th><th>标签</th><th>意向</th><th>备注</th><th>操作</th></tr></thead><tbody></tbody></table>
+  </div>`;
+
+PAGES.admin = () => `
+  <div class="card">
+    <h2>管理后台</h2>
+    <div class="row"><span class="hint">产品管理、用户管理、系统设置（大模型/分析要点规则）在独立后台页面维护。</span>
+      <button class="btn" onclick="window.open('/admin.html')">打开管理后台</button></div>
+  </div>`;
+
+// ==================== 页面渲染与事件 ====================
+let dialogData = [];
+function renderPage(page){
+  $('#main').innerHTML = (PAGES[page] || (() => '<div class="card">页面不存在</div>'))();
+  if(page === 'guide') initGuide();
+  if(page === 'products') initProducts();
+  if(page === 'dialog') initDialog();
+  if(page === 'logs') initLogs();
+  if(page === 'calc') initCalc();
+  if(page === 'script') initScript();
+  if(page === 'qc') initQc();
+  if(page === 'board') initBoard();
+  if(page === 'customers') initCustomers();
+}
+
+// ---------- 产品中心 ----------
+async function initProducts(){
+  const load = async () => {
+    const ind = $('#pc-ind').value;
+    $('#prod-ind-label').textContent = {insurance:'保险企业',mall:'线上商城',telecom:'运营商套餐'}[ind];
+    const d = await api('/products?industry=' + ind);
+    if(d.code !== 0) return;
+    $('#prod-grid').innerHTML = d.data.list.map(p => `
+      <div class="prod-card" onclick="openDetail('${ind}','${p.productId}')">
+        <b>${p.name}</b>
+        <div class="prod-price">${(p.premium||p.fee||p.price)}元 <span class="hint" style="color:var(--sub);font-weight:400;">${{insurance:'/年',mall:'',telecom:'/月'}[ind]}</span></div>
+        <div style="font-size:12px;color:var(--sub);line-height:1.7;">${p.desc}</div>
+        <div style="margin-top:6px;">${(p.features||[]).slice(0,3).map(f=>`<span class="tag t">${f}</span>`).join('')}</div>
+        <div class="hint" style="color:var(--pri);margin-top:6px;">查看详情 →</div>
+      </div>`).join('');
+  };
+  $('#btn-pc-load').onclick = load;
+  $('#pc-ind').onchange = load;
+  load();
+}
+window.openDetail = async (ind, pid) => {
+  const d = await api(`/products/${ind}/${pid}`);
+  if(d.code !== 0){ alert(d.message); return; }
+  const p = d.data, dt = p.detail || {};
+  const sec = (t, items, tpl) => items && items.length
+    ? `<div class="detail-sec"><h4>${t}</h4><ul>${items.map(i=>`<li>${tpl ? tpl(i) : i}</li>`).join('')}</ul></div>` : '';
+  $('#main').insertAdjacentHTML('beforeend', `
+    <div class="modal" id="detail-modal" style="display:flex;"><div class="box">
+      <h3>${p.name} <span style="color:var(--bad);">${p.price}元</span></h3>
+      <div>${(p.features||[]).map(f=>`<span class="tag t">${f}</span>`).join('')}</div>
+      <div class="detail-sec"><h4>产品简介</h4><p style="font-size:13px;line-height:1.8;">${p.desc}</p></div>
+      ${sec('产品亮点', dt.highlights)}
+      ${sec('保障责任 / 服务内容', dt.responsibilities)}
+      ${dt.suitable ? `<div class="detail-sec"><h4>适用人群</h4><p style="font-size:13px;">${dt.suitable}</p></div>` : ''}
+      ${sec('常见问题', dt.faq, f => `<b>Q：</b>${f.q||''} <br><b>A：</b>${f.a||''}`)}
+      ${(dt.sections||[]).map(s=>`<div class="detail-sec"><h4>${s.title||''}</h4><p style="font-size:13px;line-height:1.8;">${s.body||''}</p></div>`).join('')}
+      <div class="row" style="justify-content:flex-end;margin-top:14px;">
+        <button class="btn gray" onclick="document.getElementById('detail-modal').remove()">关闭</button>
+      </div>
+    </div></div>`);
+};
+
+// ---------- 语音导购 ----------
+function initGuide(){
+  if(ME.role === 'sales'){ initWorkspace(); return; }
+  // ---- 数字分身检测：Duix 可达 → 视频形态；不可达 → 动画降级 ----
+  let myAvatar = null;
+  const detectAvatar = async () => {
+    try {
+      const d = await api('/avatars/status');
+      if(d.code !== 0) return;
+      const av = d.data;
+      const mark = $('#avatar-engine-mark'), hint = $('#avatar-mode-hint');
+      if(!av.duixAvailable){
+        mark.textContent = '降级模式';
+        hint.textContent = 'Duix.Avatar 服务未接入（需 NVIDIA GPU 服务器），当前为动画数字人。管理员可在系统设置中配置 GPU 服务地址。';
+        if(av.avatarCount > 0){
+          $('#avatar-name').textContent = av.avatars[0].name + ' · 数字分身（动画）';
+        }
+      } else {
+        mark.textContent = 'Duix-Avatar 已接入';
+        hint.textContent = av.avatarCount > 0 ? '数字分身视频合成已就绪。' : '服务已接入，销售尚未创建数字分身。';
+      }
+      if(av.avatars && av.avatars.length){
+        myAvatar = av.avatars[0];
+        if(av.duixAvailable) $('#avatar-name').textContent = myAvatar.name + ' · 数字分身';
+      }
+    } catch(e){ /* 状态检测失败不阻塞导购 */ }
+  };
+  detectAvatar();
+
+  // 分身播报：让数字人念这段话（Duix 合成；降级时前端动画口型+文字）
+  window.avatarSpeak = async text => {
+    if(!myAvatar){
+      const av = $('#avatar'); av.classList.add('speaking');
+      setTimeout(()=>av.classList.remove('speaking'), 1500);
+      return {engine: 'fallback'};
+    }
+    const d = await api('/avatars/speak', {method:'POST', body:JSON.stringify({avatarId: myAvatar.avatarId, text})});
+    if(d.code !== 0) return {engine: 'error', msg: d.message};
+    const t = d.data;
+    if(t.state === 'fallback' || (t.state !== 'success')){
+      // 轮询任务（3s×10）；fallback 立即降级
+      const av = $('#avatar'); av.classList.add('speaking');
+      setTimeout(()=>av.classList.remove('speaking'), 1500);
+      return {engine: 'fallback'};
+    }
+    return {engine: 'duix', taskId: t.taskId};
+  };
+
+  const chat = $('#chat');
+  const addMsg = (cls, html) => {
+    const div = document.createElement('div');
+    div.className = 'bubble ' + cls;
+    div.innerHTML = html;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  };
+  const showCards = recs => {
+    if(!recs || !recs.length) return;
+    recs.forEach(r => {
+      addMsg('bot', `<div class="prod-mini" onclick="openDetail('${industry()}','${r.productId}')">
+        <b>${r.name}</b> ¥${r.price} <span class="tag lv${r.level}">${{1:'强推荐',2:'推荐',3:'可选'}[r.level]}</span><br>
+        <span class="hint">${r.reason}</span>
+        ${['sales','admin'].includes(ME.role) ? `<div style="margin-top:6px;"><button class="btn sm" onclick="pickScript('${r.productId}','${r.level}')">选用话术</button></div>` : ''}
+      </div>`);
+    });
+  };
+  window.pickScript = (pid, level) => {
+    sessionStorage.setItem('pick_product', JSON.stringify({pid, level}));
+    showPage('script');
+  };
+  const speakAnim = () => {
+    const av = $('#avatar'); av.classList.add('speaking');
+    $('#guide-status').textContent = '小智正在回复…';
+    setTimeout(()=>{ av.classList.remove('speaking'); $('#guide-status').textContent='点击麦克风继续'; }, 1200);
+  };
+  const guideSend = async (text, source='text') => {
+    addMsg('user', text);
+    const d = await api('/guide/chat', {method:'POST', body:JSON.stringify({text, industry:industry(), sessionId:guideSessionId, source})});
+    if(d.code !== 0){ addMsg('bot', '解析失败：' + d.message); return; }
+    const g = d.data;
+    guideSessionId = g.sessionId;
+    // 数字分身播报导购回复（Duix 视频或降级动画）
+    if(window.avatarSpeak) avatarSpeak(g.reply || '好的，我来帮您看看。');
+    speakAnim();
+    addMsg('bot', (g.reply || '好的，我来帮您看看。') + (g.followup ? `<div class="hint" style="margin-top:4px;">追问：${g.followup}</div>` : ''));
+    showCards(g.recommendations);
+  };
+  $('#btn-send').onclick = () => {
+    const t = $('#guide-input').value.trim();
+    if(!t) return;
+    $('#guide-input').value = '';
+    guideSend(t);
+  };
+  $('#guide-input').addEventListener('keydown', e => { if(e.key==='Enter') $('#btn-send').click(); });
+  $('#btn-clear').onclick = () => { chat.innerHTML = ''; guideSessionId = null; };
+
+  // ---- 录音：AudioContext 采集 → 重采样 16k → 编码 16bit PCM WAV ----
+  let audioCtx = null, mediaStream = null, processorNode = null, recBuffers = [], recSampleRate = 0, recording = false;
+  const encodeWav = (samples, sampleRate) => {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const w = (off, s) => { for(let i=0;i<s.length;i++) view.setUint8(off+i, s.charCodeAt(i)); };
+    w(0,'RIFF'); view.setUint32(4, 36 + samples.length*2, true); w(8,'WAVE');
+    w(12,'fmt '); view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
+    view.setUint32(24,sampleRate,true); view.setUint32(28,sampleRate*2,true);
+    view.setUint16(32,2,true); view.setUint16(34,16,true);
+    w(36,'data'); view.setUint32(40, samples.length*2, true);
+    let off = 44;
+    for(let i=0;i<samples.length;i++,off+=2){ let s = Math.max(-1, Math.min(1, samples[i])); view.setInt16(off, s<0 ? s*0x8000 : s*0x7FFF, true); }
+    return new Blob([view], {type:'audio/wav'});
+  };
+  $('#mic-btn').onclick = async () => {
+    if(recording){
+      recording = false;
+      $('#mic-btn').classList.remove('rec'); $('#mic-btn').textContent = '🎤';
+      $('#guide-status').textContent = '正在转写…';
+      if(processorNode) processorNode.disconnect();
+      if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+      const merged = new Float32Array(recBuffers.reduce((a,b)=>a+b.length,0));
+      let off = 0;
+      for(const b of recBuffers){ merged.set(b, off); off += b.length; }
+      const wavBlob = encodeWav(merged, recSampleRate);
+      recBuffers = [];
+      const fd = new FormData();
+      fd.append('audio', wavBlob, 'speech.wav');
+      const r = await fetch('/api/v1/asr/recognize', {method:'POST', body:fd});
+      const d = await r.json();
+      if(d.code !== 0){
+        $('#guide-status').textContent = '转写失败';
+        addMsg('bot', `语音识别失败：${d.message}`);
+        return;
+      }
+      const text = d.data.text;
+      $('#guide-status').textContent = `已识别(${d.data.duration}s)`;
+      if(!text){ addMsg('bot', '未识别到有效语音，请靠近麦克风再试一次。'); return; }
+      guideSend(text, 'voice');
+      return;
+    }
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}});
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(mediaStream);
+      // 16kHz 目标采样率
+      const targetRate = 16000, srcRate = audioCtx.sampleRate;
+      recSampleRate = targetRate; recBuffers = [];
+      const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = e => {
+        if(!recording) return;
+        const input = e.inputBuffer.getChannelData(0);
+        // 线性重采样到 16k
+        const ratio = srcRate / targetRate;
+        const n = Math.floor(input.length / ratio);
+        const out = new Float32Array(n);
+        for(let i=0;i<n;i++) out[i] = input[Math.floor(i*ratio)];
+        recBuffers.push(out);
+      };
+      src.connect(proc); proc.connect(audioCtx.destination);
+      processorNode = proc;
+      recording = true;
+      $('#mic-btn').classList.add('rec'); $('#mic-btn').textContent = '⏹';
+      $('#guide-status').textContent = '正在聆听，说完请再次点击停止…';
+    } catch(e){
+      $('#guide-status').textContent = '无法访问麦克风';
+      addMsg('bot', '麦克风不可用，请使用文字输入。');
+    }
+  };
+  addMsg('bot', '您好，我是智能导购小智 👋 可以直接打字问我，或点击麦克风语音咨询（例：给爸妈买礼物预算五百以内）。');
+}
+
+// ---------- 销售会话工作台 ----------
+// 数据形状：sessions=[{sessionId,industry,customerType,turns,lastAt}]，msgs=[{role,text,createdAt,...}]
+// 状态：wsSessions（列表缓存）、wsCurrent（当前会话）、wsScripts（话术助手生成的话术缓存，跨页面共享）
+let wsSessions = [], wsCurrent = null;
+const wsScripts = { list: JSON.parse(sessionStorage.getItem('ws_scripts') || '[]') };
+function wsSaveScripts(){ sessionStorage.setItem('ws_scripts', JSON.stringify(wsScripts.list)); }
+
+function initWorkspace(){
+  // 话术助手生成话术时写入缓存（挂到全局，initScript 调用）
+  window.wsAddScript = (s) => {
+    wsScripts.list.unshift({text: s.text, keyPoints: s.keyPoints, productId: s.productId,
+      productName: s.productName, industry: s.industry, level: s.level, createdAt: new Date().toLocaleString()});
+    wsSaveScripts(); wsRenderScriptPicker();
+  };
+  $('#btn-ws-load').onclick = loadWsSessions;
+  $('#ws-ind').onchange = loadWsSessions;
+  $('#btn-ws-open-script').onclick = () => showPage('script');
+  $('#btn-ws-polish').onclick = polishWsInput;
+  $('#btn-ws-send').onclick = sendWsMessage;
+  $('#ws-pick-script').onchange = () => {
+    const i = Number($('#ws-pick-script').value);
+    if(!isNaN(i) && wsScripts.list[i]) $('#ws-input').value = wsScripts.list[i].text;
+  };
+  wsRenderScriptPicker();
+  loadWsSessions();
+}
+
+async function loadWsSessions(){
+  const params = new URLSearchParams();
+  if($('#ws-ind').value) params.set('industry', $('#ws-ind').value);
+  params.set('size', 30);
+  const d = await api('/sales/sessions?' + params.toString());
+  if(d.code !== 0){ $('#ws-list').innerHTML = `<div class="hint">${d.message}</div>`; return; }
+  wsSessions = d.data.list;
+  $('#ws-list').innerHTML = wsSessions.map(s => `
+    <div class="log-line" style="cursor:pointer;border-radius:6px;padding:6px 8px;"
+         onmouseover="this.style.background='#f0fdfa'" onmouseout="this.style.background=''"
+         onclick="openWsSession('${s.sessionId}')">
+      <b style="font-size:12px;">${s.customerType || '未分类客户'}</b>
+      <span class="tag t" style="font-size:10px;">${{insurance:'保险',mall:'商城',telecom:'运营商'}[s.industry]||s.industry}</span>
+      ${s.sessionId === wsCurrent ? '<span class="tag ok">当前</span>' : ''}
+      <div class="hint">${s.lastAt} · ${s.userTurns} 问</div>
+    </div>`).join('') || '<div class="hint">暂无消费者会话。消费者在前台咨询后会出现在这里。</div>';
+}
+window.openWsSession = async sid => {
+  wsCurrent = sid;
+  const d = await api('/sales/logs?sessionId=' + sid + '&size=100');
+  if(d.code !== 0){ alert(d.message); return; }
+  const msgs = d.data.list.slice().reverse();   // 按时间正序展示
+  const meta = msgs[0];
+  $('#ws-title').textContent = (meta?.customerType || '会话') + ' · ' + sid;
+  $('#ws-meta').textContent = `${msgs.length} 条消息`;
+  $('#ws-chat').innerHTML = msgs.map(l => `
+    <div class="${l.role==='user'?'bubble user':'bubble bot'}" style="margin:4px 0;">
+      <div class="hint">${l.role==='user'?'消费者':'导购/AI'} · ${l.createdAt}${l.source==='voice'?' · 🎤':''}</div>
+      ${l.text}
+      ${l.recommendations?.length ? `<div class="hint" style="margin-top:4px;">推荐：${l.recommendations.map(r=>r.name).join('、')}</div>` : ''}
+    </div>`).join('') || '<div class="hint">该会话暂无消息</div>';
+  $('#ws-chat').scrollTop = $('#ws-chat').scrollHeight;
+  loadWsSessions();
+};
+
+function wsRenderScriptPicker(){
+  const sel = $('#ws-pick-script');
+  if(!sel) return;
+  sel.innerHTML = wsScripts.list.length
+    ? '<option value="">— 选择要使用的话术 —</option>' + wsScripts.list.map((s,i) =>
+        `<option value="${i}">[${s.productName||s.industry}] ${s.text.slice(0,40)}…</option>`).join('')
+    : '<option value="">— 暂无生成的话术，请先打开话术助手 —</option>';
+}
+
+async function polishWsInput(){
+  const text = $('#ws-input').value.trim();
+  if(!text){ alert('请先输入或选择话术'); return; }
+  $('#btn-ws-polish').disabled = true;
+  $('#btn-ws-polish').textContent = '润色中…';
+  const d = await api('/script/polish', {method:'POST', body:JSON.stringify({
+    text, industry: $('#ws-ind').value || 'insurance',
+    profileTags: wsCurrent?.startsWith ? [] : []})});
+  $('#btn-ws-polish').disabled = false;
+  $('#btn-ws-polish').textContent = 'AI 润色';
+  if(d.code !== 0){ alert(d.message); return; }
+  $('#ws-input').value = d.data.text;
+  $('#ws-engine-hint').textContent = d.data.engine === 'llm' ? '已润色（大模型）' : '已整理（未配置大模型）';
+}
+
+async function sendWsMessage(){
+  const text = $('#ws-input').value.trim();
+  if(!text){ alert('请输入内容'); return; }
+  if(!wsCurrent){ alert('请先从左侧选择一个消费者会话'); return; }
+  // 以销售身份续写该会话（绑定为当前销售，消息角色记为 bot 侧销售发言）
+  const d = await api('/guide/chat', {method:'POST', body:JSON.stringify({
+    text, industry: $('#ws-ind').value || 'insurance', sessionId: wsCurrent, source: 'text'})});
+  if(d.code !== 0){ alert(d.message); return; }
+  $('#ws-input').value = '';
+  $('#ws-engine-hint').textContent = '';
+  openWsSession(wsCurrent);
+}
+
+// ---------- 接待分析 ----------
+async function initDialog(){
+  let pickedLogs = [];
+  const loadLogs = async () => {
+    const params = new URLSearchParams();
+    if($('#dlg-start').value) params.set('start', $('#dlg-start').value);
+    if($('#dlg-end').value) params.set('end', $('#dlg-end').value);
+    if($('#dlg-ctype').value) params.set('customerType', $('#dlg-ctype').value);
+    if($('#dlg-cust').value) params.set('customerId', $('#dlg-cust').value);
+    params.set('size', 50);
+    const d = await api('/sales/logs?' + params.toString());
+    if(d.code !== 0){ alert(d.message); return; }
+    pickedLogs = [];
+    $('#dlg-log-list').innerHTML = d.data.list.map(l => `
+      <div class="log-line">
+        <label style="cursor:pointer;">
+          <input type="checkbox" class="dlg-pick" data-id="${l.id}" data-text="${l.text.replace(/"/g,'&quot;')}">
+          <span class="tag ${l.role==='user'?'':'t'}">${l.role==='user'?'客户':'导购'}</span>
+          <span class="hint">${l.createdAt} · ${l.customerType||'—'} · ${l.customerId||'—'}</span>
+          ${l.source==='voice'?'<span class="tag t">语音</span>':''}
+        </label>
+        <div style="margin-top:4px;">${l.text}</div>
+      </div>`).join('') || '<div class="hint">无记录</div>';
+    document.querySelectorAll('.dlg-pick').forEach(cb => cb.onchange = () => {
+      pickedLogs = [...document.querySelectorAll('.dlg-pick:checked')].map(cb => Number(cb.dataset.id));
+      $('#btn-analyze').textContent = `用所选记录智能分析（已选${pickedLogs.length}条）`;
+    });
+  };
+  $('#btn-dlg-logs').onclick = loadLogs;
+  $('#btn-demo').onclick = async () => {
+    const d = await api('/dialog/demo?industry=' + industry());
+    dialogData = d.data.dialog;
+    $('#dialog-box').innerHTML = dialogData.map(m =>
+      `<div style="text-align:${m.role==='agent'?'left':'right'};">
+        <div class="bubble ${m.role==='agent'?'bot':'user'}" style="max-width:85%;margin:6px ${m.role==='agent'?'0':'auto'};">
+        <div class="hint">${m.role==='agent'?'销售':'客户'}</div>${m.text}</div></div>`).join('');
+  };
+  $('#btn-analyze').onclick = async () => {
+    const body = {};
+    if(pickedLogs.length){ body.logIds = pickedLogs; }
+    else if(dialogData.length){ body.dialog = dialogData; }
+    else { alert('请先查询并勾选历史交流记录，或加载示例对话'); return; }
+    $('#btn-analyze').disabled = true;
+    const d = await api('/dialog/analyze', {method:'POST', body:JSON.stringify(body)});
+    $('#btn-analyze').disabled = false;
+    if(d.code !== 0){ alert(d.message); return; }
+    const a = d.data;
+    $('#dlg-engine').textContent = a.engine === 'llm' ? '大模型分析' : '规则引擎（未配置大模型）';
+    $('#analyze-result').style.display = '';
+    $('#analyze-body').innerHTML = `
+      <div class="kpi">
+        <div class="item"><div class="num">${a.intentScore}</div><div class="lab">意向评分 · ${a.intentLevel}</div></div>
+        <div class="item"><div class="num">${a.intent}</div><div class="lab">判定意图</div></div>
+        <div class="item"><div class="num">${(a.concerns||[]).length}</div><div class="lab">关注点</div></div>
+        <div class="item"><div class="num">${(a.resistances||[]).length}</div><div class="lab">抗性点</div></div>
+      </div>
+      ${a.riskNotes ? `<div class="section-title" style="color:var(--bad);">合规风险提示</div><p style="font-size:13px;color:var(--bad);">${a.riskNotes}</p>` : ''}
+      <div class="section-title">画像标签</div><div>${(a.profileTags||[]).map(t=>`<span class="tag t">${t}</span>`).join('')||'—'}</div>
+      <div class="section-title">关注点</div><div>${(a.concerns||[]).map(t=>`<span class="tag ok">${t}</span>`).join('')||'—'}</div>
+      <div class="section-title">抗性点</div><div>${(a.resistances||[]).map(t=>`<span class="tag r">${t}</span>`).join('')||'—'}</div>
+      <div class="section-title">接待摘要</div><p style="font-size:13px;line-height:1.6;">${a.summary}</p>
+      <div class="section-title">行动建议</div>
+      <ol style="font-size:13px;line-height:1.8;padding-left:20px;">${(a.actions||[]).map(x=>`<li>${x}</li>`).join('')}</ol>`;
+  };
+  loadLogs();
+}
+
+// ---------- 交流记录 ----------
+let log2Page = 1, log2Total = 0;
+async function initLogs(){
+  const load = async () => {
+    const params = new URLSearchParams();
+    if($('#log-start').value) params.set('start', $('#log-start').value);
+    if($('#log-end').value) params.set('end', $('#log-end').value);
+    if($('#log-ind').value) params.set('industry', $('#log-ind').value);
+    if($('#log-ctype').value) params.set('customerType', $('#log-ctype').value);
+    if($('#log-cust').value) params.set('customerId', $('#log-cust').value);
+    if($('#log-kw').value) params.set('keyword', $('#log-kw').value);
+    params.set('page', log2Page); params.set('size', 20);
+    const d = await api('/sales/logs?' + params.toString());
+    if(d.code !== 0){ alert(d.message); return; }
+    log2Total = d.data.total;
+    $('#log2-info').textContent = `第 ${log2Page} 页 / 共 ${Math.max(1, Math.ceil(log2Total/20))} 页（${log2Total} 条）`;
+    $('#log-list2').innerHTML = d.data.list.map(l => `
+      <div class="log-line">
+        <span class="tag ${l.role==='user'?'':'t'}">${l.role==='user'?'客户':'导购'}</span>
+        ${l.source==='voice'?'<span class="tag t">语音</span>':''}
+        <span class="hint">${l.createdAt} · ${l.industry} · ${l.customerType||'—'} · 客户:${l.customerId||'—'} · 销售:${l.salesId||'—'}</span>
+        <div style="margin-top:4px;">${l.text}</div>
+        ${l.slots?`<div class="hint">槽位：${JSON.stringify(l.slots)}</div>`:''}
+        ${l.recommendations?`<div class="hint">推荐：${l.recommendations.map(r=>r.name).join('、')}</div>`:''}
+      </div>`).join('') || '<div class="hint">无记录</div>';
+  };
+  $('#btn-logs-load').onclick = () => { log2Page = 1; load(); };
+  $('#btn-log2-prev').onclick = () => { if(log2Page>1){ log2Page--; load(); } };
+  $('#btn-log2-next').onclick = () => { if(log2Page<Math.ceil(log2Total/20)){ log2Page++; load(); } };
+  load();
+}
+
+// ---------- 产品推荐 ----------
+const FORMS = {
+  insurance: [
+    {code:'budget', label:'年缴预算(元)', type:'number', required:true, ph:'如 6000'},
+    {code:'coverage', label:'保额需求(万)', type:'number', required:false, ph:'如 50'},
+    {code:'type', label:'险种', type:'select', options:['重疾险','医疗险','意外险','教育金','养老年金','寿险']},
+    {code:'age', label:'投保年龄', type:'number', required:false, ph:'如 35'},
+  ],
+  mall: [
+    {code:'budget', label:'预算(元)', type:'number', required:true, ph:'如 500'},
+    {code:'category', label:'品类', type:'select', options:['数码家电','服饰家居','母婴玩具','美妆个护','健康电器','厨房电器']},
+    {code:'forWho', label:'送礼对象', type:'select', options:['父母','爱人','儿童','朋友']},
+  ],
+  telecom: [
+    {code:'budget', label:'月预算(元)', type:'number', required:true, ph:'如 128'},
+    {code:'data', label:'月流量(GB)', type:'number', required:false, ph:'如 30'},
+    {code:'broadband', label:'宽带需求(M)', type:'number', required:false, ph:'0=不需要'},
+    {code:'terminals', label:'副卡张数', type:'number', required:false, ph:'如 2'},
+  ],
+};
+async function initCalc(){
+  const render = () => {
+    const ind = industry();
+    $('#calc-ind-label').textContent = {insurance:'保险企业',mall:'线上商城',telecom:'运营商套餐'}[ind];
+    $('#calc-fields').innerHTML = FORMS[ind].map(f => f.type==='select'
+      ? `<div class="field"><label>${f.label}</label><select id="f-${f.code}"><option value="">不限</option>${f.options.map(o=>`<option>${o}</option>`).join('')}</select></div>`
+      : `<div class="field"><label>${f.label}${f.required?' *':''}</label><input type="number" id="f-${f.code}" placeholder="${f.ph||''}"></div>`).join('');
+  };
+  if(!['sales','admin'].includes(ME.role)){
+    // 消费者：加行业选择
+    $('#calc-fields').insertAdjacentHTML('beforebegin',
+      `<div class="row"><div class="field" style="max-width:220px;"><label>行业</label>
+       <select id="f-industry2" onchange="document.getElementById('industry').value=this.value;renderPage('calc');">
+       <option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div></div>`);
+    $('#industry').value = 'insurance';
+  }
+  render();
+  $('#btn-calc').onclick = async () => {
+    const ind = industry();
+    const fields = FORMS[ind].map(f => {
+      const v = $('#f-' + f.code)?.value;
+      return v ? {code:f.code, value: f.type==='number' ? Number(v) : v} : null;
+    }).filter(Boolean);
+    if(!fields.length){ alert('请至少填写一项需求'); return; }
+    const d = await api('/recommend/packages', {method:'POST', body:JSON.stringify({industry:ind, fields, topN:5})});
+    if(d.code !== 0){ alert(d.message); return; }
+    const lv = {1:'强推荐',2:'推荐',3:'可选'};
+    $('#calc-result').style.display = '';
+    $('#calc-table tbody').innerHTML = d.data.list.map(r => `
+      <tr><td>${r.rank}</td><td>${r.name}</td><td>${r.price}元</td>
+      <td><span class="tag lv${r.level}">${lv[r.level]}</span></td>
+      <td>${Math.round(r.hitRatio*100)}%</td><td style="font-size:12px;">${r.reason}</td>
+      <td><button class="btn sm" onclick="openDetail('${ind}','${r.productId}')">详情</button></td></tr>`).join('')
+      || '<tr><td colspan="7">无满足硬约束的产品</td></tr>';
+  };
+}
+
+// ---------- 话术助手 ----------
+async function initScript(){
+  const loadPkgs = async () => {
+    const d = await api('/products?industry=' + $('#script-ind').value);
+    $('#script-pkg').innerHTML = d.data.list.map(p=>
+      `<option value="${p.productId}">${p.name}（${p.premium||p.fee||p.price}元）</option>`).join('');
+  };
+  $('#script-ind').onchange = loadPkgs;
+  loadPkgs();
+  // 从导购带来的选择
+  const pick = sessionStorage.getItem('pick_product');
+  if(pick){
+    const {pid, level} = JSON.parse(pick);
+    sessionStorage.removeItem('pick_product');
+    const d = await api('/industries');
+    // 找到产品所属行业
+    for(const ind of d.data.list){
+      const pd = await api('/products?industry=' + ind.code);
+      if(pd.data.list.some(p=>p.productId===pid)){ $('#script-ind').value = ind.code; break; }
+    }
+    await loadPkgs();
+    $('#script-pkg').value = pid;
+    if(level) $('#script-level').value = String(level);
+    $('#btn-script').click();
+  }
+  $('#btn-script').onclick = async () => {
+    const body = {industry:$('#script-ind').value, productId:$('#script-pkg').value,
+      level:Number($('#script-level').value), profileTags:$('#script-tags').value.split(/[,，]/).filter(Boolean)};
+    const d = await api('/script/generate', {method:'POST', body:JSON.stringify(body)});
+    if(d.code !== 0){ alert(d.message); return; }
+    const s = d.data;
+    $('#script-engine').textContent = s.engine === 'llm' ? '大模型生成' : '模板生成（未配置大模型）';
+    $('#script-result').style.display = '';
+    $('#script-text').value = s.text;
+    $('#script-points').innerHTML = (s.keyPoints||[]).map(p=>`<span class="tag t">${p}</span>`).join('');
+    // 同步到销售会话工作台的"可用话术"
+    if(window.wsAddScript){
+      const pkgName = $('#script-pkg').selectedOptions[0]?.textContent.split('（')[0] || '';
+      window.wsAddScript({text: s.text, keyPoints: s.keyPoints, productId: $('#script-pkg').value,
+        productName: pkgName, industry: $('#script-ind').value, level: Number($('#script-level').value)});
+    }
+    const c = s.checks;
+    $('#script-checks').innerHTML = `
+      <span class="tag ${c.fieldConsistency?'ok':'r'}">字段一致性 ${c.fieldConsistency?'通过':'未通过'}</span>
+      <span class="tag ${c.sensitiveWords.length===0?'ok':'r'}">敏感表述 ${c.sensitiveWords.length===0?'无':'命中:'+c.sensitiveWords.join('/')}</span>
+      <span class="tag ${c.lengthOk?'ok':'r'}">长度适配 ${c.lengthOk?'通过':'未通过'}</span>`;
+  };
+  $('#btn-adopt').onclick = () => api('/script/feedback', {method:'POST', body:JSON.stringify({productId:$('#script-pkg').value, adopted:true})}).then(()=>alert('已记录采纳'));
+  $('#btn-reject').onclick = () => api('/script/feedback', {method:'POST', body:JSON.stringify({productId:$('#script-pkg').value, adopted:false})}).then(()=>alert('已记录反馈'));
+}
+
+// ---------- 质检 ----------
+async function initQc(){
+  const d = await api('/qc/items');
+  $('#qc-items').innerHTML = '<div class="section-title">质检规则库</div>' + d.data.list.map(i =>
+    `<div style="font-size:12px;margin:4px 0;"><b>${i.name}</b> <span class="hint">${i.desc}</span><br>${i.keywords.map(k=>`<span class="tag t">${k}</span>`).join('')}</div>`).join('');
+  $('#btn-qc').onclick = async () => {
+    const texts = $('#qc-text').value.split('\n').map(s=>s.trim()).filter(Boolean);
+    if(!texts.length){ alert('请输入待检文本'); return; }
+    const d = await api('/qc/semantic-search', {method:'POST', body:JSON.stringify({texts, topK:5})});
+    if(d.code !== 0){ alert(d.message); return; }
+    const engine = d.data.results[0]?.engine;
+    $('#qc-engine').textContent = engine === 'llm' ? '大模型质检' : '关键词规则（未配置大模型）';
+    $('#qc-result').style.display = '';
+    $('#qc-body').innerHTML = d.data.results.map(r => `
+      <div style="border:1px solid #eef0f4;border-radius:8px;padding:10px;margin-bottom:8px;">
+        <div style="font-size:13px;">「${r.text}」
+          <span class="tag ${r.riskScore>50?'lv1':r.riskScore>0?'lv2':'ok'}">风险分 ${r.riskScore}</span></div>
+        ${r.violations.length ? r.violations.map(v=>`<div style="margin-top:6px;font-size:12px;">
+          <span class="tag ${v.level==='严重'?'r':'t'}">${v.level}</span>
+          <b>${v.type}</b>：命中「${v.quote}」 ${v.advice?`<span class="hint">→ ${v.advice}</span>`:''}</div>`).join('')
+          : '<div class="hint" style="margin-top:6px;">未发现违规</div>'}
+        ${(r.complianceConfirmed||[]).length ? r.complianceConfirmed.map(v=>`<div style="margin-top:4px;font-size:12px;">
+          <span class="tag ok">合规确认</span> ${v.type}：命中「${v.quote}」</div>`).join('') : ''}
+        ${r.comment?`<div class="hint" style="margin-top:4px;">${r.comment}</div>`:''}
+      </div>`).join('');
+  };
+}
+
+// ---------- 看板 ----------
+async function initBoard(){
+  const d = await api('/dashboard/stats');
+  if(d.code !== 0){ $('#board-kpi').innerHTML = `<div class="hint">${d.message}</div>`; return; }
+  const s = d.data;
+  $('#board-kpi').innerHTML = `
+    <div class="item"><div class="num">${s.reception.today}</div><div class="lab">今日接待</div></div>
+    <div class="item"><div class="num">${s.reception.week}</div><div class="lab">本周接待</div></div>
+    <div class="item"><div class="num">${s.intentDist['A高意向']}</div><div class="lab">高意向客户</div></div>
+    <div class="item"><div class="num">${s.qcAlerts}</div><div class="lab">质检预警</div></div>
+    <div class="item"><div class="num">${Math.round(s.scriptAdoption*100)}%</div><div class="lab">话术采纳率</div></div>
+    <div class="item"><div class="num">${s.llmConfigured?'已':'未'}</div><div class="lab">大模型接入</div></div>`;
+  $('#board-concern tbody').innerHTML = s.topConcerns.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td></tr>`).join('');
+  $('#board-pkg tbody').innerHTML = s.products.map(p=>`<tr><td>${p.name}</td><td>${p.price}元</td><td>${Math.round(p.hitRate*100)}%</td><td>${p.features.join('、')}</td></tr>`).join('');
+}
+
+// ---------- 我的客户 ----------
+async function initCustomers(){
+  const load = async () => {
+    const params = new URLSearchParams();
+    if($('#cust-ind').value) params.set('industry', $('#cust-ind').value);
+    if($('#cust-kw').value) params.set('keyword', $('#cust-kw').value);
+    const d = await api('/sales/profiles?' + params.toString());
+    if(d.code !== 0){ alert(d.message); return; }
+    $('#cust-table tbody').innerHTML = d.data.list.map(p => `
+      <tr><td>${p.customerId}</td><td>${p.name}</td><td>${p.customerType||'—'}</td>
+      <td>${(p.tags||[]).map(t=>`<span class="tag t">${t}</span>`).join('')}</td>
+      <td><span class="tag lv${p.intentLevel}">${p.intentLevel}</span></td>
+      <td style="font-size:12px;">${p.note||'—'}</td>
+      <td><button class="btn sm" onclick='editCust(${JSON.stringify(p).replace(/'/g,"&#39;")})'>编辑</button></td></tr>`).join('')
+      || '<tr><td colspan="7" class="hint">暂无客户</td></tr>';
+  };
+  window.editCust = p => {
+    const name = prompt('客户姓名：', p.name);
+    if(name === null) return;
+    const ctype = prompt('客户类型：', p.customerType || '普通客户');
+    const tags = prompt('画像标签（逗号分隔）：', (p.tags||[]).join(','));
+    const lv = prompt('意向等级 A/B/C：', p.intentLevel);
+    const note = prompt('备注：', p.note || '');
+    api('/sales/profiles', {method:'POST', body:JSON.stringify({
+      customerId:p.customerId, name, customerType:ctype, tags, intentLevel:lv, note, industry:p.industry
+    })}).then(d => { if(d.code!==0) alert(d.message); else load(); });
+  };
+  $('#btn-cust-new').onclick = () => {
+    const name = prompt('客户姓名：');
+    if(!name) return;
+    const ctype = prompt('客户类型：', '普通客户');
+    const tags = prompt('画像标签（逗号分隔）：', '');
+    const lv = prompt('意向等级 A/B/C：', 'B');
+    const note = prompt('备注：', '');
+    api('/sales/profiles', {method:'POST', body:JSON.stringify({
+      name, customerType:ctype, tags, intentLevel:lv, note, industry:$('#cust-ind').value||'insurance'
+    })}).then(d => { if(d.code!==0) alert(d.message); else load(); });
+  };
+  $('#btn-cust-load').onclick = load;
+  load();
+}
+</script>
+</body>
+</html>
