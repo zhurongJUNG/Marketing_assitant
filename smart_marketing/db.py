@@ -489,6 +489,41 @@ def set_settings(pairs):
                       " ON CONFLICT(key) DO UPDATE SET value=?, updated_at=?",
                       (k, v, now, v, now))
 
+# ================================================================ 话术助手：个人风格名片
+DEFAULT_SCRIPT_PERSONA = {
+    "salutation": "您好",
+    "emojiStyle": "none",   # none / light
+    "signature": "",
+    "toneNote": "",
+}
+
+def get_script_persona(username):
+    raw = get_setting(f"script_persona:{username}")
+    res = dict(DEFAULT_SCRIPT_PERSONA)
+    if raw:
+        try:
+            saved = json.loads(raw)
+            if isinstance(saved, dict):
+                for k in DEFAULT_SCRIPT_PERSONA:
+                    if saved.get(k) is not None:
+                        res[k] = str(saved[k])
+        except Exception:
+            pass
+    if res["emojiStyle"] not in ("none", "light"):
+        res["emojiStyle"] = "none"
+    return res
+
+def save_script_persona(username, data):
+    data = data or {}
+    persona = {
+        "salutation": str(data.get("salutation", DEFAULT_SCRIPT_PERSONA["salutation"])).strip()[:20] or "您好",
+        "emojiStyle": "light" if data.get("emojiStyle") == "light" else "none",
+        "signature": str(data.get("signature", "")).strip()[:40],
+        "toneNote": str(data.get("toneNote", "")).strip()[:120],
+    }
+    set_settings({f"script_persona:{username}": json.dumps(persona, ensure_ascii=False)})
+    return persona
+
 # ================================================================ 数字分身（Duix-Avatar）
 def _row_to_avatar(r):
     return {"avatarId": r["avatar_id"], "salesId": r["sales_id"], "name": r["name"],
