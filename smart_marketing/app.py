@@ -318,7 +318,32 @@ def recommend(industry, fields, top_n):
         r.pop("_sort", None)
     return results[:top_n]
 
-# ================================================================ 话术生成（概设8.3 + 三项校验）
+# ================================================================ 话术生成（概设8.3 + 八项增强能力）
+SCRIPT_SCENES = {
+    "pitch": "卖点推介",
+    "icebreak": "破冰开场",
+    "discovery": "需求挖掘",
+    "objection": "异议处理",
+    "closing": "促单逼单",
+    "followup": "老客回访/续保",
+}
+
+OBJECTION_PRESETS = ["太贵了", "再考虑一下", "问问家人", "已有同类产品", "担心售后理赔"]
+
+BANNED_REPLACEMENTS = [
+    ("稳赚不赔", "按合同约定享有对应权益，具体以条款为准", "避免收益保证表述"),
+    ("保本保息", "按条款约定给付", "禁止承诺保本保息"),
+    ("无条件理赔", "符合条款约定条件即可按流程申请理赔", "禁止绝对化理赔承诺"),
+    ("百分百", "在符合条件的情况下", "避免绝对化比例承诺"),
+    ("永久免费", "在当前活动规则范围内享相应减免", "避免永久性承诺"),
+    ("绝对", "相对来说更", "避免绝对化用语"),
+    ("肯定能", "符合条件的话可以", "避免确定性承诺"),
+    ("包赚", "按合同约定规则测算", "禁止承诺收益"),
+    ("稳赚", "按条款规则享有", "禁止承诺收益"),
+    ("最划算", "性价比较高", "避免极限词"),
+    ("零风险", "风险相对可控", "避免零风险表述"),
+]
+
 SCRIPTS = {
     "insurance": {
         1: "您好！结合{concern}的保障需求，为您推荐「{name}」：{desc} "
@@ -338,63 +363,676 @@ SCRIPTS = {
     },
 }
 
+def _prod_price(prod):
+    if not prod:
+        return 0
+    return prod.get("premium") or prod.get("fee") or prod.get("price") or 0
+
 def _concern_label(industry, tags):
     return "、".join(tags[:2]) if tags else {
         "insurance": "家庭保障", "mall": "品质与性价比", "telecom": "流量与宽带"}.get(industry, "需求")
 
-def generate_script(industry, prod, level, scene, tags):
-    """话术生成：LLM（系统配置大模型 + 后台预置话术要点规则）优先，未配置/失败降级模板。"""
-    price = prod.get("premium") or prod.get("fee") or prod.get("price")
-    checks_common = dict(editable=True, aiGenerated=True)
+def _valid_numbers(prod, compare_prod=None):
+    valid = set()
+    for p in (prod, compare_prod):
+        if not p:
+            continue
+        price = _prod_price(p)
+        if price is not None:
+            try:
+                valid.add(str(int(float(price))))
+            except Exception:
+                pass
+        for k in ("coverage", "data", "broadband", "contract", "payYears",
+                  "ageMin", "ageMax", "terminals", "voice", "sales"):
+            v = p.get(k)
+            if v is not None:
+                try:
+                    valid.add(str(int(float(v))))
+                except Exception:
+                    pass
+    return valid
 
-    # ---- LLM 路径：读取后台"话术生成要点"规则 ----
+def check_script_compliance(text, prod=None, compare_prod=None):
+    """实时合规校验：数字一致性、敏感词、长度适配、口播时长。"""
+    text = (text or "").strip()
+    nums = set(re.findall(r"\d+", text))
+    valid = _valid_numbers(prod, compare_prod)
+    if prod or compare_prod:
+        inconsistent = sorted(n for n in nums if n not in valid and int(n) > 600)
+    else:
+        inconsistent = []
+    hits = []
+    seen = set()
+    # 按长词优先检测，避免“稳赚不赔”和“稳赚”重复命中同一位置
+    scan = text
+    for bad, _, _ in sorted(BANNED_REPLACEMENTS, key=lambda x: len(x[0]), reverse=True):
+        if bad in scan:
+            if bad not in seen:
+                hits.append(bad)
+                seen.add(bad)
+            scan = scan.replace(bad, " " * len(bad))
+    char_count = len(text)
+    length_ok = 40 <= char_count <= 500
+    speak_seconds = max(1, round(char_count / 4.2)) if char_count else 0
+    return {
+        "fieldConsistency": not inconsistent,
+        "inconsistentNums": inconsistent,
+        "sensitiveWords": hits,
+        "lengthOk": length_ok,
+        "charCount": char_count,
+        "speakSeconds": speak_seconds,
+        "passed": (not inconsistent) and (not hits) and length_ok,
+    }
+
+def fix_script_compliance(text, prod=None, compare_prod=None, industry="insurance"):
+    """一键合规修复：LLM 优先，否则按规则替换违规表述。"""
+    original = (text or "").strip()
+    if not original:
+        return {"text": "", "changes": [], "checks": check_script_compliance("", prod, compare_prod), "engine": "rule"}
+
+    if llm.llm_configured():
+        prod_info = ""
+        if prod:
+            prod_info += f"\n主推产品数据：{json.dumps({k: prod.get(k) for k in prod if k not in ('detail','attrs')}, ensure_ascii=False)}"
+        if compare_prod:
+            prod_info += f"\n对比产品数据：{json.dumps({k: compare_prod.get(k) for k in compare_prod if k not in ('detail','attrs')}, ensure_ascii=False)}"
+        fixed = llm.chat([
+            {"role": "system", "content":
+                f"你是{INDUSTRIES.get(industry, {'label': '销售'})['label']}合规质检专家。"
+                "请将以下销售话术改写为合规、自然、可发送的版本：消除所有绝对化/保本保息/稳赚不赔等违规承诺，"
+                "确保所有产品数字严格符合产品数据，长度控制在 60-350 字。只输出改写后的话术正文。"},
+            {"role": "user", "content": f"原话术：{original}{prod_info}"},
+        ], max_tokens=700)
+        if fixed:
+            fixed_text = fixed.strip()
+            checks = check_script_compliance(fixed_text, prod, compare_prod)
+            changes = ["已由大模型完成合规改写"] if fixed_text != original else []
+            return {"text": fixed_text, "changes": changes, "checks": checks, "engine": "llm"}
+
+    updated = original
+    changes = []
+    for bad, good, reason in sorted(BANNED_REPLACEMENTS, key=lambda x: len(x[0]), reverse=True):
+        if bad in updated:
+            updated = updated.replace(bad, good)
+            changes.append(f"「{bad}」→「{good}」（{reason}）")
+
+    if len(updated) < 40:
+        if prod:
+            suffix = f" 关于「{prod['name']}」的具体保障与费用（{_prod_price(prod)}元），我可以发您一份详细说明方便核对，您看需要吗？"
+        else:
+            suffix = " 具体条款与适用条件以正式合同/页面说明为准，我可以发您详细资料方便对比核对，您看可以吗？"
+        updated = updated.rstrip("。！？!") + "。" + suffix
+        changes.append("已补充合规告知与推进句，满足建议长度")
+    elif len(updated) > 500:
+        updated = updated[:485].rstrip("，、；") + "…具体细节我发您卡片对比看。"
+        changes.append("已精简至 500 字以内")
+
+    checks = check_script_compliance(updated, prod, compare_prod)
+    if not changes and not checks["fieldConsistency"]:
+        changes.append(f"提示：检测到非产品字段大数字 {','.join(checks['inconsistentNums'])}，请人工核对")
+    return {"text": updated, "changes": changes, "checks": checks, "engine": "rule"}
+
+def _describe_persona_applied(persona):
+    """返回本次实际生效的个人风格名片摘要标签。"""
+    if not isinstance(persona, dict):
+        return []
+    applied = []
+    sal = (persona.get("salutation") or "").strip()
+    if sal and sal != "您好":
+        applied.append(f"称呼「{sal}」")
+    if persona.get("emojiStyle") == "light":
+        applied.append("适度表情")
+    tone = (persona.get("toneNote") or "").strip()
+    if tone:
+        applied.append(f"口癖「{tone[:18]}」")
+    sig = (persona.get("signature") or "").strip()
+    if sig:
+        applied.append(f"署名「{sig}」")
+    return applied
+
+def _apply_persona(text, persona, include_signature=True):
+    """把个人风格名片应用到话术文本（模板与 LLM 兜底均生效）。"""
+    if not text or not isinstance(persona, dict):
+        return text
+    text = text.strip()
+    sal = (persona.get("salutation") or "").strip()
+    tone = (persona.get("toneNote") or "").strip()
+    emoji_light = persona.get("emojiStyle") == "light"
+    sig = (persona.get("signature") or "").strip()
+
+    # 1. 口癖/风格备注（模板模式下也实际生效）
+    if tone:
+        if any(k in tone for k in ("口语", "简洁", "短句", "接地气", "直白")):
+            text = (text.replace("为您推荐", "给您挑了")
+                        .replace("综合您看重的", "看您重点关注")
+                        .replace("为了帮您更精准匹配", "为了帮您更快挑到"))
+        if any(k in tone for k in ("专业", "严谨", "数据", "理性")):
+            if "客观" not in text and "条款" not in text and "对比" not in text:
+                text = text.rstrip("。") + "（具体责任与数据均按正式资料核对。）"
+        elif any(k in tone for k in ("热情", "亲切", "真诚", "温暖")):
+            if "真心" not in text and "实在话" not in text:
+                text = text.replace("您可以先看看", "说实在的，您可以先看看")
+        # 短句/分段要求：按句号适度换行，增强阅读感
+        if any(k in tone for k in ("短句", "分段", "换行")):
+            parts = [p for p in re.split(r"(?<=[。！？])", text) if p.strip()]
+            if len(parts) >= 2:
+                text = "\n".join(p.strip() for p in parts[:4])
+        # 如果用户输入了简短口头禅（且不包含纯指令词），自然融入结尾
+        if 2 <= len(tone) <= 18 and not any(k in tone for k in ("短句", "分段", "换行", "专业", "严谨", "简洁", "少用", "多用")):
+            if tone not in text:
+                text = text.rstrip() + f" {tone}。"
+
+    # 2. 称呼习惯：先剥离模板原有通用开场称呼，避免重复
+    if sal and sal != "您好":
+        text = re.sub(r"^(您好呀[！!，,。]?|您好[！!，,。]?|亲[！!，,。]?)\s*", "", text)
+        if not text.startswith(sal):
+            text = f"{sal}，{text}"
+
+    # 3. 表情风格
+    if emoji_light and "😊" not in text and "✨" not in text:
+        if sal and text.startswith(f"{sal}，"):
+            text = text.replace(f"{sal}，", f"{sal}😊，", 1)
+        if "？" in text:
+            idx = text.rfind("？")
+            text = text[:idx + 1] + " ✨" + text[idx + 1:]
+        else:
+            text = text + " 😊"
+
+    # 4. 结尾署名
+    if include_signature and sig and sig not in text:
+        text = text.rstrip() + f"\n—— {sig}"
+    return text
+
+def _build_comparison(industry, a, b):
+    """生成双产品结构化对比。"""
+    pa, pb = _prod_price(a), _prod_price(b)
+    def fmt_diff(va, vb, unit="元"):
+        if va == vb:
+            return "相同"
+        try:
+            d = float(va) - float(vb)
+            return f"{a['name']}高 {abs(int(d))}{unit}" if d > 0 else f"{b['name']}高 {abs(int(d))}{unit}"
+        except Exception:
+            return "有差异"
+
+    rows = [
+        {"dim": "价格/保费", "a": f"{pa}元", "b": f"{pb}元", "diff": fmt_diff(pa, pb, "元")},
+    ]
+    if industry == "insurance":
+        ca, cb = a.get("coverage", 0), b.get("coverage", 0)
+        rows.append({"dim": "保额", "a": f"{ca}万" if ca else "年金类", "b": f"{cb}万" if cb else "年金类",
+                     "diff": fmt_diff(ca, cb, "万") if (ca and cb) else "保障形态不同"})
+        rows.append({"dim": "保障期限", "a": str(a.get("term", "-")), "b": str(b.get("term", "-")),
+                     "diff": "一致" if a.get("term") == b.get("term") else "期限不同"})
+        rows.append({"dim": "缴费期", "a": f"{a.get('payYears', '-')}年", "b": f"{b.get('payYears', '-')}年",
+                     "diff": "一致" if a.get("payYears") == b.get("payYears") else "缴费节奏不同"})
+    elif industry == "mall":
+        rows.append({"dim": "品类", "a": str(a.get("category", "-")), "b": str(b.get("category", "-")),
+                     "diff": "同品类" if a.get("category") == b.get("category") else "跨品类"})
+        rows.append({"dim": "评分", "a": str(a.get("rating", "-")), "b": str(b.get("rating", "-")),
+                     "diff": "相近"})
+    else:
+        rows.append({"dim": "流量", "a": f"{a.get('data', 0)}G", "b": f"{b.get('data', 0)}G",
+                     "diff": fmt_diff(a.get("data", 0), b.get("data", 0), "G")})
+        rows.append({"dim": "宽带", "a": f"{a.get('broadband', 0)}M", "b": f"{b.get('broadband', 0)}M",
+                     "diff": fmt_diff(a.get("broadband", 0), b.get("broadband", 0), "M")})
+    rows.append({"dim": "核心卖点", "a": "、".join((a.get("features") or [])[:2]),
+                 "b": "、".join((b.get("features") or [])[:2]), "diff": "侧重点不同"})
+
+    cheaper, pricier = (a, b) if pa <= pb else (b, a)
+    advice = f"预算优先选「{cheaper['name']}」（{_prod_price(cheaper)}元），看重更强配置/保障优先考虑「{pricier['name']}」（{_prod_price(pricier)}元）。"
+    return {
+        "primary": {"productId": a["productId"], "name": a["name"], "price": pa},
+        "secondary": {"productId": b["productId"], "name": b["name"], "price": pb},
+        "rows": rows,
+        "advice": advice,
+    }
+
+def _build_objection_structure(industry, prod, objection_tag, customer_quote):
+    """生成异议三段式拆解：共情缓冲 → 拆解化解 → 轻推进。"""
+    price = _prod_price(prod)
+    name = prod["name"]
+    feat = "、".join((prod.get("features") or [])[:2]) or "实用保障"
+    tag = objection_tag or "再考虑一下"
+    quote_hint = f"听到您说「{customer_quote.strip()[:28]}」，" if (customer_quote or "").strip() else ""
+
+    mapping = {
+        "太贵了": (
+            f"{quote_hint}完全理解您的顾虑，花钱确实要看值不值、压力大不大。",
+            f"「{name}」是{price}元，重点覆盖{feat}。如果只看总价会觉得有门槛，但分摊下来其实是为了避免大额支出风险，我们可以按您的预算先看基础版或拆解性价比。",
+            "您现在更倾向于把预算控制在多少以内？我帮您按这个预算筛两个更轻松的方案对比一下。",
+        ),
+        "再考虑一下": (
+            f"{quote_hint}没关系，做决定前多花点时间衡量是非常稳妥的做法。",
+            f"我把「{name}」（{price}元）的核心亮点{feat}整理成一页对比清单发您，省得您自己翻条款。",
+            "方便问一下您目前最纠结的是价格、保障范围还是其他哪一点？我提前帮您把疑问核清楚。",
+        ),
+        "问问家人": (
+            f"{quote_hint}这种家庭决策和家人一起商量非常合理，也更安心。",
+            f"很多客户也是先和家里人沟通。我可以帮您准备一份「{name}」（{price}元）的三要点摘要，把{feat}和适用条件列清楚，您拿去跟家人聊更省事。",
+            "家人一般最关心费用还是保障责任？我把他们可能问的点一并附在里面。",
+        ),
+        "已有同类产品": (
+            f"{quote_hint}您已经提前做好配置了，说明规划意识很强！",
+            f"并不一定需要重复买，我们可以看看现有方案和「{name}」（{price}元）在{feat}上有没有互补空间，或者保额/体验是不是还有提升余地。",
+            "您方便说下现有产品大概覆盖什么内容吗？我帮您做个查漏补缺，合适再看。",
+        ),
+        "担心售后理赔": (
+            f"{quote_hint}您把后续服务和理赔放在第一位，这点特别专业，也是最该关心的。",
+            f"「{name}」（{price}元）所有责任、等待期和免责条件都写在正式合同里，符合条款约定即可按流程线上提交资料跟进。",
+            "我把最常见的理赔流程和注意事项发您看一遍，有不清楚的条款我逐条给您解释。",
+        ),
+    }
+    emp, res, adv = mapping.get(tag, mapping["再考虑一下"])
+    return {"objectionTag": tag, "empathy": emp, "resolve": res, "advance": adv}
+
+def _build_red_black(industry, scene, objection_tag):
+    """红黑榜反面对比（#14）。"""
+    if scene == "objection" or objection_tag == "太贵了":
+        return [
+            {"bad": "这已经是最划算的了，再便宜肯定没这个好。",
+             "good": "理解您关注预算，我们可以按您舒服的支出区间对比基础款和进阶款。",
+             "reason": "避免极限词和否定客户感受，先共情再给选择。"},
+            {"bad": "现在不买以后涨价，绝对会后悔。",
+             "good": "您可以先留一份对比资料慢慢看，确定适合后再办理也不迟。",
+             "reason": "避免焦虑营销和绝对化表述，降低抵触。"},
+        ]
+    if industry == "insurance":
+        return [
+            {"bad": "这款肯定能赔，百分百保本保息。",
+             "good": "具体保障责任与给付条件以条款约定为准，符合条件即可按流程申请。",
+             "reason": "保险严禁绝对化理赔承诺与保本保息表述。"},
+            {"bad": "你现在买就对了，别问那么多。",
+             "good": "我先帮您把保障范围、免责条件和费用拆开讲清楚，您核对觉得合适再决定。",
+             "reason": "透明讲解更能建立信任并减少后续退保投诉。"},
+        ]
+    return [
+        {"bad": "永久免费、零风险，绝对全网最低。",
+         "good": "当前活动规则下可享对应优惠，具体权益与有效期以页面说明为准。",
+         "reason": "避免极限词与虚假承诺，防止客诉与违规。"},
+        {"bad": "要不要？不要就算了。",
+         "good": "这款在同价位口碑不错，您更看重性价比还是升级体验？我再帮您筛一下。",
+         "reason": "封闭式收口容易终结对话，换成轻提问更容易接话。"},
+    ]
+
+def _build_follow_ups(industry, prod, scene, objection_tag, compare_prod):
+    """客户追问预测 + 二轮接招话术（#15）。"""
+    price = _prod_price(prod)
+    name = prod["name"]
+    feat = (prod.get("features") or ["核心权益"])[0]
+    if compare_prod:
+        cp_name = compare_prod["name"]
+        cp_price = _prod_price(compare_prod)
+        return [
+            {"question": f"「{name}」和「{cp_name}」到底哪个更值？",
+             "intent": "决策摇摆",
+             "reply": f"两款定位不同：预算优先、想先轻装上阵可选价格更低的那款；更看重核心权益（如{feat}）且预算匹配，选「{name}」（{price}元）或「{cp_name}」（{cp_price}元）更合适。您更看重哪一项？"},
+            {"question": "如果先选便宜的，以后还能升级/换吗？",
+             "intent": "怕买错",
+             "reply": "是否支持调整或补充需看具体规则，一般建议先把最核心需求覆盖到位，后续有变化再做补充搭配，这样最稳妥。"},
+            {"question": "两款的限制条件有什么差别？",
+             "intent": "审慎核实",
+             "reply": f"除了价格（{price}元 vs {cp_price}元），两款在具体条款、适用范围上有差异，我可以把关键差异标红发您逐项对比。"},
+        ]
+    if scene == "objection":
+        return [
+            {"question": "有没有更便宜、门槛更低的替代款？",
+             "intent": "预算压价",
+             "reply": f"有的，我们可以先看低一档的基础款把核心需求保住，后续预算宽裕再补齐，这样当下压力会小很多。"},
+            {"question": "我发给家人看完，怎么快速讲清楚重点？",
+             "intent": "转述困难",
+             "reply": f"您只要记住三句话就行：叫「{name}」、费用{price}元、核心亮点是{feat}。我也可以帮您整理一段简短卡片方便直接转发。"},
+            {"question": "到时候真要用的时候，流程麻烦吗？",
+             "intent": "售后担忧",
+             "reply": "一般按页面/合同提示线上提交基础资料即可，我也会把注意事项提前发给您，遇到问题随时找我协助跟进。"},
+        ]
+    if industry == "insurance":
+        return [
+            {"question": "等待期多久？哪些情况不赔？",
+             "intent": "核查免责",
+             "reply": f"「{name}」的等待期与责任免除都以正式合同条款为准，我可以把关键条款高亮标出来发您，提前看清楚最安心。"},
+            {"question": f"年缴{price}元，缴费期满后还有保障吗？",
+             "intent": "期限疑问",
+             "reply": f"保障期限为「{prod.get('term', '以合同为准')}」，交费期和保障期是两个概念，具体以计划书和合同约定为准，我给您拉一份时间轴一看就懂。"},
+            {"question": "现在买和明年买有啥区别？",
+             "intent": "拖延决策",
+             "reply": "一般年龄和健康状况变化会影响投保条件与费用测算，您可以先核对当前是否符合投保要求，了解清楚再决定节奏。"},
+        ]
+    if industry == "telecom":
+        return [
+            {"question": "有合约期吗？中途想换套餐或取消怎么办？",
+             "intent": "合约顾虑",
+             "reply": f"「{name}」（月租{price}元）的合约期与违约规则均以业务办理单为准，办理前我会逐项和您确认清楚，您安心再决定。"},
+            {"question": "我是老用户/外网号码，能直接转或者携号转网吗？",
+             "intent": "办理资格",
+             "reply": "是否支持直接变更或携号转网需结合您当前号码的合约状态核验，您告诉我大概情况，我帮您查一下最快办理方式。"},
+            {"question": "宽带安装要等多久？副卡和流量怎么共享？",
+             "intent": "使用细节",
+             "reply": f"这款含{prod.get('broadband', 0)}M宽带、{prod.get('data', 0)}G流量及副卡共享权益，安装时效按所在小区资源安排，通常确认后可预约上门。"},
+        ]
+    return [
+        {"question": "现在下单有什么优惠或赠品？",
+         "intent": "追问促销",
+         "reply": f"「{name}」（{price}元）当前权益以活动页实时规则为准，我帮您把目前能叠加的优惠列一下，您看哪个更划算。"},
+        {"question": "质量/售后有保障吗？不合适能退换吗？",
+         "intent": "售后顾虑",
+         "reply": "商品支持按平台规则办理售后与退换，具体时效和条件我发您说明卡片，您放心选。"},
+        {"question": "和市面上同类比，亮点到底在哪？",
+         "intent": "竞品对比",
+         "reply": f"这款最突出的是「{feat}」，同价位里口碑比较稳，很多客户复购也是因为这点。您最在意哪一项体验？"},
+    ]
+
+def predict_next_followups(industry, prod, current_text, last_question="", last_intent="",
+                           round_num=2, compare_prod=None, persona=None):
+    """基于上一轮选中的追问与当前编辑框话术，自动推演下一轮客户追问与接招话术。"""
+    persona = persona or store.DEFAULT_SCRIPT_PERSONA
+    price = _prod_price(prod)
+    name = prod["name"]
+    feat = (prod.get("features") or ["核心权益"])[0]
+    ind_label = INDUSTRIES.get(industry, {"label": "销售"})["label"]
+    round_num = max(2, int(round_num or 2))
+
+    # ---- LLM 路径 ----
+    if llm.llm_configured():
+        resp = llm.chat_json([
+            {"role": "system", "content":
+                f"你是{ind_label}资深销售教练。销售刚刚发出了针对上一轮追问的回复，"
+                f"请预测客户在第 {round_num} 轮最可能继续提出的 3 个新追问（不要重复上一轮问题），"
+                "并为每个追问给出合规、自然、可发送的接招话术。"},
+            {"role": "user", "content":
+                f"产品：{name}（{price}元，卖点：{feat}）\n"
+                f"上一轮追问（意图：{last_intent or '未知'}）：{last_question or '无'}\n"
+                f"销售当前准备发出的回复：{current_text}\n"
+                '输出 JSON：{"followUps":[{"question":"...","intent":"...","reply":"..."}]}'},
+        ])
+        if resp and isinstance(resp.get("followUps"), list) and resp["followUps"]:
+            fus = []
+            for f in resp["followUps"][:3]:
+                if f.get("question") and f.get("reply"):
+                    fus.append({
+                        "question": str(f["question"]).strip(),
+                        "intent": str(f.get("intent") or "深入追问").strip(),
+                        "reply": _apply_persona(str(f["reply"]).strip(), persona, include_signature=False),
+                    })
+            if fus:
+                return {"round": round_num, "context": last_intent or "深入追问",
+                        "followUps": fus, "engine": "llm"}
+
+    # ---- 模板推演路径：按行业 + 上轮意图/关键词 + 轮次生成不重复的下一轮追问 ----
+    sig_text = f"{last_intent} {last_question} {current_text}"
+    if round_num >= 3:
+        if industry == "insurance":
+            raw = [
+                {"question": "办理时需要准备哪些材料？健康告知怎么填？",
+                 "intent": "准备办理",
+                 "reply": "一般准备身份证和常用银行卡信息即可，健康告知按实际情况如实填写，有不确定的项我陪您逐条核对。"},
+                {"question": "签完合同后不合适，还有反悔期吗？",
+                 "intent": "最后安心",
+                 "reply": "具体犹豫期天数与规则以正式合同条款为准，期间您可以安心再核查一遍条款细节。"},
+                {"question": "保单生效后去哪里查？后续谁来跟进？",
+                 "intent": "后续服务",
+                 "reply": "生效后可在官方渠道随时查询电子保单，后续理赔或信息变更您也可以直接联系我协助跟进。"},
+            ]
+        elif industry == "telecom":
+            raw = [
+                {"question": "今天确认的话，什么时候生效？下个月怎么扣费？",
+                 "intent": "生效时间",
+                 "reply": "具体生效时间与计费规则以办理确认单为准，办理完成后会收到官方短信提醒，账单透明可查。"},
+                {"question": "需要带本人证件去营业厅吗？能线上办完吗？",
+                 "intent": "办理方式",
+                 "reply": "按当前业务类型提示核验身份即可办理，我把所需材料和入口发您，省得您多跑一趟。"},
+                {"question": "办完后流量超了会怎么算？",
+                 "intent": "资费确认",
+                 "reply": "套餐外资费标准均在办理单明码标价，也可以开通流量提醒，避免产生意外费用。"},
+            ]
+        else:
+            raw = [
+                {"question": "大概多久能发货/送到？",
+                 "intent": "物流时效",
+                 "reply": "预计时效以订单页实时显示为准，发出后您可以在物流详情里随时查看进度。"},
+                {"question": "现在拍下能开发票或走企业报销吗？",
+                 "intent": "票据确认",
+                 "reply": "支持按平台规则申请对应电子发票，您下单时勾选或完成后随时在订单里补开就行。"},
+                {"question": "收到后如果有问题，直接找您处理吗？",
+                 "intent": "售后保障",
+                 "reply": "是的，您收到后有任何疑问随时发我，我会协助您对接售后流程快速处理。"},
+            ]
+    elif any(k in sig_text for k in ("优惠", "促销", "赠品", "折扣", "划算")):
+        raw = [
+            {"question": "这个优惠什么时候截止？名额还多吗？",
+             "intent": "确认时效",
+             "reply": f"当前活动周期和规则以页面实时展示为准，如果您对「{name}」比较满意，我可以先帮您核对今天能享受到的具体权益。"},
+            {"question": "这些权益是长期有效，还是只有首月/首期？",
+             "intent": "核查限制",
+             "reply": "各权益的有效期与续享规则都会在说明页标注清楚，我给您逐条截出来核对，避免理解偏差。"},
+            {"question": "如果现在确认办理，下一步怎么操作？",
+             "intent": "办理流程",
+             "reply": "流程很简单，您核对好费用和核心条款后，我发您正式办理指引，几分钟就能完成确认。"},
+        ]
+    elif any(k in sig_text for k in ("合约", "期限", "违约", "交费期", "缴费期", "到期")):
+        raw = [
+            {"question": "到期后是自动续还是需要重新确认？",
+             "intent": "续期规则",
+             "reply": "是否自动续约/续保均以合同或业务单约定为准，到期前也会有通知提醒，您可以提前决定。"},
+            {"question": "如果中间情况变了，能灵活调整吗？",
+             "intent": "灵活性",
+             "reply": "不同产品的变更规则有差异，我可以帮您把可调整的范围和注意事项提前列清楚，您心里更有底。"},
+            {"question": "按这个价格，跟基础款比多出来的钱值在哪？",
+             "intent": "价值核对",
+             "reply": f"「{name}」（{price}元）主要升级在「{feat}」，您可以看自己平常用不用得上，用得上就很值。"},
+        ]
+    elif any(k in sig_text for k in ("售后", "理赔", "退换", "等待期", "免责", "流程")):
+        raw = [
+            {"question": "具体大概要多久能处理完？",
+             "intent": "时效确认",
+             "reply": "正常材料齐全的情况下会按条款/平台标准时效推进，我也会同步帮您留意进度节点。"},
+            {"question": "有没有什么容易忽略的限制或雷区？",
+             "intent": "避坑核实",
+             "reply": "我把最容易被忽略的 2-3 条注意事项整理成清单发您，确认前看一眼最稳妥。"},
+            {"question": "明白流程了，那现在选哪一档最适合我？",
+             "intent": "临门选型",
+             "reply": f"结合前面沟通的需求，「{name}」（{price}元）在{feat}上最贴合，您可以先核对确认。"},
+        ]
+    elif any(k in sig_text for k in ("对比", "竞品", "亮点", "哪个更值", "区别")):
+        raw = [
+            {"question": "听起来不错，那它的短板或者不适合谁？",
+             "intent": "客观审视",
+             "reply": f"实话实说，如果您更追求极低门槛而不是「{feat}」，那它未必是最省钱的；但看重综合体验的话确实很均衡。"},
+            {"question": "你们老客户里，多数人最后选了哪一款？",
+             "intent": "从众参考",
+             "reply": f"预算匹配且在意「{feat}」的客户，选择「{name}」（{price}元）的比例比较高；具体还是要看您的实际需求。"},
+            {"question": "我拿去对比完再定，方便发我一份对比表吗？",
+             "intent": "资料留存",
+             "reply": "没问题，我这就整理好一页对比要点发您，您慢慢看，有疑问随时叫我。"},
+        ]
+    else:
+        raw = [
+            {"question": "除了价格，还有没有隐藏费用？",
+             "intent": "费用透明",
+             "reply": f"「{name}」标注的费用是{price}元，其余涉及的可选服务或规则都会在确认前明示，不会有隐性收费。"},
+            {"question": "大概什么时候办最合适？",
+             "intent": "决策节奏",
+             "reply": "您可以根据自己当前需求紧急程度决定，先把关键条款和适用条件核清楚，觉得合适再办理就行。"},
+            {"question": "如果我要现在确认，具体怎么开始？",
+             "intent": "办理指引",
+             "reply": "我发您一份简明办理步骤，您按提示核对信息即可，过程中卡在哪里随时发我。"},
+        ]
+
+    for f in raw:
+        f["reply"] = _apply_persona(f["reply"], persona, include_signature=False)
+    return {"round": round_num, "context": last_intent or "深入追问",
+            "followUps": raw, "engine": "template"}
+
+def _build_template_versions(industry, prod, level, scene, tags, objection_tag, customer_quote, compare_prod, persona):
+    """生成 3 套风格版本（专业数据版 / 亲切口语版 / 极简直给版）及附加结构。"""
+    price = _prod_price(prod)
+    name = prod["name"]
+    desc = prod.get("desc", "")
+    feats = prod.get("features") or []
+    feat_str = "、".join(feats[:2]) or "核心卖点"
+    concern = _concern_label(industry, tags)
+    comparison = _build_comparison(industry, prod, compare_prod) if compare_prod else None
+    obj_struct = _build_objection_structure(industry, prod, objection_tag, customer_quote) if scene == "objection" else None
+
+    if comparison:
+        cp_name = compare_prod["name"]
+        cp_price = _prod_price(compare_prod)
+        pro_txt = (f"您好！为您做一下「{name}」（{price}元）和「{cp_name}」（{cp_price}元）的客观对比："
+                   f"「{name}」突出{feat_str}；「{cp_name}」侧重{'、'.join((compare_prod.get('features') or [])[:2]) or '基础实用'}。"
+                   f"{comparison['advice']}您看更偏好哪一类？")
+        emp_txt = (f"您好！这两款确实挺多人纠结的，其实很好选——"
+                   f"如果您想把{concern}照顾得更周全，可以优先看「{name}」（{price}元）；要是想先控制预算轻松起步，「{cp_name}」（{cp_price}元）也很实在。"
+                   f"您告诉我最在意哪一点，我直接帮您拍板对比。")
+        con_txt = (f"两款快速对比：「{name}」{price}元（{feat_str}）；「{cp_name}」{cp_price}元。"
+                   f"预算优先选便宜的，看重配置选前者。您倾向哪款？")
+    elif obj_struct:
+        pro_txt = f"{obj_struct['empathy']}{obj_struct['resolve']}{obj_struct['advance']}"
+        emp_txt = f"理解您！{obj_struct['empathy']}其实换个角度看，{obj_struct['resolve']}{obj_struct['advance']}"
+        con_txt = f"理解您的顾虑。关于「{name}」（{price}元），核心是{feat_str}。{obj_struct['advance']}"
+    elif scene == "icebreak":
+        pro_txt = (f"您好！了解到您近期在关注{concern}，我先发您一款匹配度高的「{name}」（{price}元，{feat_str}）供参考。"
+                   f"您目前最优先想解决哪一类需求？")
+        emp_txt = (f"您好呀，平时大家聊到{concern}都会有点头疼。刚整理了「{name}」的简明资料（{price}元），"
+                   f"亮点是{feat_str}，您抽空看看有没有感兴趣的点？")
+        con_txt = f"您好！看到您关注{concern}，推荐了解「{name}」（{price}元，{feat_str}）。方便聊下您的预算范围吗？"
+    elif scene == "discovery":
+        pro_txt = (f"您好！为了帮您更精准匹配类似「{name}」（{price}元）的方案，想先确认两个信息："
+                   f"一是您对{concern}最看重哪项指标，二是大致预算区间。我按这两个条件帮您筛选对比。")
+        emp_txt = (f"您好！每个人情况不一样，买对不买贵最重要。您平时最担心{concern}哪块问题？"
+                   f"说个大概想法就行，我拿「{name}」（{price}元）这类方案给您做参考。")
+        con_txt = f"您好！推荐前想先确认两件事：1.您最关注{concern}哪点？2.预算大概多少？我帮您精准配。"
+    elif scene == "closing":
+        pro_txt = (f"您好！综合您看重的{concern}，「{name}」（{price}元）在{feat_str}上都比较匹配。"
+                   f"如果您核对条款与说明没问题，我现在可以协助您完成后续办理步骤，您看现在方便确认吗？")
+        emp_txt = (f"您好！您前面提到的{concern}，其实「{name}」（{price}元）正好能贴合。"
+                   f"要是觉得方案合适，我可以一步步陪您办完，省得您自己折腾；还有哪里拿不准的随时问我。")
+        con_txt = f"「{name}」（{price}元，{feat_str}）和您的需求很贴合。如果没其他疑问，需要我发您办理指引吗？"
+    elif scene == "followup":
+        pro_txt = (f"您好！之前沟通的「{name}」（{price}元）我这边一直帮您留着资料，目前核心亮点仍是{feat_str}。"
+                   f"不知道您近期对{concern}的计划有没有更新？有需要我随时补充对比。")
+        emp_txt = (f"您好呀，好久没跟您联系啦！想到之前您看过「{name}」（{price}元），最近刚好整理了新的要点说明，"
+                   f"顺手发您备着，不打扰您决策，有疑问随时喊我。")
+        con_txt = f"您好，回访下之前看的「{name}」（{price}元）。近期还有{concern}的需求吗？需要新版说明随时说。"
+    else:
+        tpl = SCRIPTS[industry].get(level, SCRIPTS[industry][2])
+        pro_txt = tpl.format(price=price, name=name, desc=desc, feature=feat_str, concern=concern)
+        emp_txt = (f"您好！聊到{concern}，我挺建议您看看「{name}」，{price}元就能覆盖{feat_str}。"
+                   f"很多需求相似的客户也是先从这款了解起的，您可以先看看细节，合适再考虑。")
+        con_txt = f"推荐「{name}」：{price}元，核心亮点{feat_str}。贴合{concern}需求，需要发您详细对比吗？"
+
+    versions = [
+        {"style": "professional", "label": "专业数据版", "text": _apply_persona(pro_txt, persona)},
+        {"style": "empathy", "label": "亲切口语版", "text": _apply_persona(emp_txt, persona)},
+        {"style": "concise", "label": "极简直给版", "text": _apply_persona(con_txt, persona)},
+    ]
+    for v in versions:
+        v["checks"] = check_script_compliance(v["text"], prod, compare_prod)
+    return versions, comparison, obj_struct
+
+def generate_script(industry, prod, level, scene, tags,
+                    objection_tag="", customer_quote="", compare_prod=None, persona=None):
+    """话术生成：LLM 优先，未配置/失败降级模板，返回多风格版本、对比表、异议拆解、红黑榜、追问预测。"""
+    scene = scene if scene in SCRIPT_SCENES else "pitch"
+    persona = persona or store.DEFAULT_SCRIPT_PERSONA
+    price = _prod_price(prod)
+    checks_common = dict(editable=True, aiGenerated=True, sceneType=scene, sceneLabel=SCRIPT_SCENES[scene])
+
+    # 先构建模板兜底结构，保证 LLM 返回缺字段时可无缝补齐
+    tpl_versions, comparison, obj_struct = _build_template_versions(
+        industry, prod, level, scene, tags, objection_tag, customer_quote, compare_prod, persona)
+    tpl_red_black = _build_red_black(industry, scene, objection_tag)
+    tpl_follow_ups = _build_follow_ups(industry, prod, scene, objection_tag, compare_prod)
+    for fu in tpl_follow_ups:
+        fu["reply"] = _apply_persona(fu["reply"], persona, include_signature=False)
+    persona_applied = _describe_persona_applied(persona)
+    tpl_key_points = [f"{prod['name']}：{price}元"] + [f for f in (prod.get("features") or [])[:3]]
+    if compare_prod:
+        tpl_key_points.append(f"对比：{compare_prod['name']}（{_prod_price(compare_prod)}元）")
+
+    # ---- LLM 路径 ----
     if llm.llm_configured():
         rules = llm.get_rules_text("script")
         detail = prod.get("detail") or {}
+        persona_desc = (f"称呼习惯：{persona.get('salutation') or '您好'}；"
+                        f"表情风格：{'可点缀1个emoji' if persona.get('emojiStyle') == 'light' else '不使用emoji'}；"
+                        f"署名：{persona.get('signature') or '无'}；"
+                        f"个人口癖：{persona.get('toneNote') or '自然专业'}。")
+        extra = ""
+        if scene == "objection":
+            extra += f"\n当前为异议攻坚场景，客户抗性类型：{objection_tag or '通用异议'}，客户原话：{customer_quote or '无'}。"
+        if compare_prod:
+            extra += f"\n请将主推产品与对比产品对比：{json.dumps({k: compare_prod.get(k) for k in compare_prod if k not in ('detail','attrs')}, ensure_ascii=False)}"
         resp = llm.chat_json([
             {"role": "system", "content":
-                f"你是{INDUSTRIES[industry]['label']}的资深销售话术专家。严格遵循以下分析要点规则：\n{rules}\n"
-                f"推荐等级：{level}（1强推荐/2推荐/3可选）。客户画像标签：{'、'.join(tags) or '未知'}。场景：{scene or '通用'}。"},
+                f"你是{INDUSTRIES[industry]['label']}的资深销售话术专家。严格遵循以下规则：\n{rules}\n"
+                f"沟通场景：{SCRIPT_SCENES[scene]}。推荐等级：{level}（1强推荐/2推荐/3可选）。"
+                f"客户画像标签：{'、'.join(tags) or '未知'}。\n个人风格名片：{persona_desc}{extra}"},
             {"role": "user", "content":
-                f"产品数据（所有数字只能引用这里的事实）：{json.dumps({k: prod.get(k) for k in prod if k not in ('detail','attrs')}, ensure_ascii=False)}\n"
-                f"产品详情：{json.dumps(detail, ensure_ascii=False)[:800]}\n"
-                f"请生成一段面向客户的话术，输出 JSON：{{\"text\":\"话术全文\",\"keyPoints\":[\"要点1\",\"要点2\",\"要点3\"]}}"},
+                f"主推产品数据（数字只能引用真实字段）：{json.dumps({k: prod.get(k) for k in prod if k not in ('detail','attrs')}, ensure_ascii=False)}\n"
+                f"产品详情：{json.dumps(detail, ensure_ascii=False)[:700]}\n"
+                "请输出 JSON："
+                '{"versions":['
+                '{"style":"professional","label":"专业数据版","text":"..."},'
+                '{"style":"empathy","label":"亲切口语版","text":"..."},'
+                '{"style":"concise","label":"极简直给版","text":"..."}],'
+                '"keyPoints":["要点1","要点2","要点3"],'
+                '"objectionStructure":{"empathy":"共情缓冲","resolve":"拆解化解","advance":"轻推进"},'
+                '"redBlackList":[{"bad":"反面示例","good":"推荐说法","reason":"原因"}],'
+                '"followUps":[{"question":"客户可能追问","intent":"意图","reply":"二轮接招话术"}]}'},
         ])
-        if resp and resp.get("text"):
-            text = resp["text"]
-            # LLM 输出仍做三项校验（字段一致/敏感词/长度）；豁免描述性数字
-            nums = set(re.findall(r"\d+", text))
-            valid = {str(int(price))} | {str(int(prod[k])) for k in ("coverage", "data", "broadband", "contract",
-                       "payYears", "ageMin", "ageMax", "terminals", "voice") if prod.get(k) is not None}
-            inconsistent = [n for n in nums if n not in valid and int(n) > 600]
-            banned = ["肯定能", "绝对", "包赚", "永久免费", "百分百", "稳赚", "保本保息"]
-            hits = [b for b in banned if b in text]
-            length_ok = 40 <= len(text) <= 500
-            return {**checks_common, "text": text,
-                    "keyPoints": resp.get("keyPoints") or [f"{prod['name']}：{price}元"],
+        if resp and (resp.get("versions") or resp.get("text")):
+            raw_versions = resp.get("versions")
+            if isinstance(raw_versions, list) and raw_versions:
+                versions = []
+                for idx, v in enumerate(raw_versions[:3]):
+                    txt = (v.get("text") or "").strip()
+                    if not txt:
+                        continue
+                    label = v.get("label") or ["专业数据版", "亲切口语版", "极简直给版"][idx]
+                    style = v.get("style") or ["professional", "empathy", "concise"][idx]
+                    sig = (persona.get("signature") or "").strip()
+                    if sig and sig not in txt:
+                        txt = txt.rstrip() + f"\n—— {sig}"
+                    versions.append({"style": style, "label": label, "text": txt,
+                                     "checks": check_script_compliance(txt, prod, compare_prod)})
+            else:
+                txt = (resp.get("text") or "").strip()
+                versions = [{"style": "professional", "label": "专业数据版", "text": txt,
+                             "checks": check_script_compliance(txt, prod, compare_prod)}] + tpl_versions[1:]
+            if versions:
+                obj_out = resp.get("objectionStructure") if scene == "objection" and isinstance(resp.get("objectionStructure"), dict) else obj_struct
+                rb_out = resp.get("redBlackList") if isinstance(resp.get("redBlackList"), list) and resp.get("redBlackList") else tpl_red_black
+                fu_out = resp.get("followUps") if isinstance(resp.get("followUps"), list) and resp.get("followUps") else tpl_follow_ups
+                return {
+                    **checks_common,
+                    "text": versions[0]["text"],
+                    "keyPoints": resp.get("keyPoints") or tpl_key_points,
+                    "versions": versions,
+                    "comparison": comparison,
+                    "objectionStructure": obj_out,
+                    "redBlackList": rb_out[:3],
+                    "followUps": fu_out[:3],
+                    "persona": persona,
+                    "personaApplied": persona_applied,
                     "engine": "llm",
-                    "checks": {"fieldConsistency": not inconsistent, "sensitiveWords": hits,
-                               "lengthOk": length_ok,
-                               "passed": not inconsistent and not hits and length_ok}}
+                    "checks": versions[0]["checks"],
+                }
 
     # ---- 模板降级路径 ----
-    tpl = SCRIPTS[industry].get(level, SCRIPTS[industry][2])
-    text = tpl.format(price=price, name=prod["name"], desc=prod["desc"],
-                      feature="、".join(prod["features"][:2]), concern=_concern_label(industry, tags))
-    # 字段一致性：话术中的数字应来自产品字段；豁免描述性数字（15种/3次等）
-    nums = set(re.findall(r"\d+", text))
-    valid = {str(int(price))} | {str(int(prod[k])) for k in ("coverage", "data", "broadband", "contract",
-               "payYears", "ageMin", "ageMax", "terminals", "voice") if prod.get(k) is not None}
-    inconsistent = [n for n in nums if n not in valid and int(n) > 600]
-    banned = ["肯定能", "绝对", "包赚", "永久免费", "百分百", "稳赚", "保本保息"]
-    hits = [b for b in banned if b in text]
-    length_ok = 40 <= len(text) <= 500
     return {
-        "text": text,
-        "keyPoints": [f"{prod['name']}：{price}元"] + [f for f in prod["features"][:3]],
-        **checks_common, "engine": "template",
-        "checks": {"fieldConsistency": not inconsistent, "sensitiveWords": hits,
-                   "lengthOk": length_ok, "passed": not inconsistent and not hits and length_ok},
+        **checks_common,
+        "text": tpl_versions[0]["text"],
+        "keyPoints": tpl_key_points,
+        "versions": tpl_versions,
+        "comparison": comparison,
+        "objectionStructure": obj_struct,
+        "redBlackList": tpl_red_black,
+        "followUps": tpl_follow_ups,
+        "persona": persona,
+        "personaApplied": persona_applied,
+        "engine": "template",
+        "checks": tpl_versions[0]["checks"],
     }
 
 # ================================================================ 虚拟IP导购对话引擎
@@ -608,7 +1246,7 @@ def api_recommend():
 
 @app.post("/api/v1/script/generate")
 def api_script_generate():
-    """话术生成：销售/管理员可用。"""
+    """话术生成：销售/管理员可用。支持场景、异议攻坚、双产品对比、多风格、个人风格名片、红黑榜与追问预测。"""
     info, denial = current_user(["sales", "admin"])
     if denial: return denial
     body = request.get_json(silent=True) or {}
@@ -619,9 +1257,95 @@ def api_script_generate():
     prod = find_product(industry, pid)
     if not prod:
         return err(404, "资源不存在")
-    result = generate_script(industry, prod, body.get("level", 2),
-                             body.get("sceneType", ""), body.get("profileTags", []))
+    compare_pid = (body.get("compareProductId") or "").strip()
+    compare_prod = None
+    if compare_pid and compare_pid != pid:
+        compare_prod = find_product(industry, compare_pid)
+    persona = store.get_script_persona(info["username"])
+    if isinstance(body.get("persona"), dict):
+        persona = {**persona, **{k: v for k, v in body["persona"].items() if k in store.DEFAULT_SCRIPT_PERSONA}}
+    result = generate_script(
+        industry, prod, body.get("level", 2),
+        body.get("sceneType", "pitch"),
+        body.get("profileTags", []),
+        objection_tag=(body.get("objectionTag") or "").strip(),
+        customer_quote=(body.get("customerQuote") or "").strip(),
+        compare_prod=compare_prod,
+        persona=persona,
+    )
     return ok(result)
+
+@app.get("/api/v1/script/persona")
+def api_script_persona_get():
+    info, denial = current_user(["sales", "admin"])
+    if denial: return denial
+    return ok(store.get_script_persona(info["username"]))
+
+@app.put("/api/v1/script/persona")
+def api_script_persona_put():
+    info, denial = current_user(["sales", "admin"])
+    if denial: return denial
+    body = request.get_json(silent=True) or {}
+    saved = store.save_script_persona(info["username"], body)
+    return ok(saved)
+
+@app.post("/api/v1/script/check")
+def api_script_check():
+    """话术编辑后实时合规校验。"""
+    info, denial = current_user(["sales", "admin"])
+    if denial: return denial
+    body = request.get_json(silent=True) or {}
+    industry = body.get("industry", "insurance")
+    pid = body.get("productId")
+    cpid = (body.get("compareProductId") or "").strip()
+    prod = find_product(industry, pid) if (industry in INDUSTRIES and pid) else None
+    compare_prod = find_product(industry, cpid) if (industry in INDUSTRIES and cpid and cpid != pid) else None
+    return ok(check_script_compliance(body.get("text", ""), prod, compare_prod))
+
+@app.post("/api/v1/script/fix")
+def api_script_fix():
+    """一键合规修复：将敏感/绝对化表述改写为合规表述。"""
+    info, denial = current_user(["sales", "admin"])
+    if denial: return denial
+    body = request.get_json(silent=True) or {}
+    text = (body.get("text") or "").strip()
+    if not text:
+        return err(400, "参数校验失败", {"text": "必填"})
+    industry = body.get("industry", "insurance")
+    pid = body.get("productId")
+    cpid = (body.get("compareProductId") or "").strip()
+    prod = find_product(industry, pid) if (industry in INDUSTRIES and pid) else None
+    compare_prod = find_product(industry, cpid) if (industry in INDUSTRIES and cpid and cpid != pid) else None
+    return ok(fix_script_compliance(text, prod, compare_prod, industry))
+
+@app.post("/api/v1/script/followups")
+def api_script_followups():
+    """填入二轮接招后，自动推演下一轮客户追问与接招话术。"""
+    info, denial = current_user(["sales", "admin"])
+    if denial: return denial
+    body = request.get_json(silent=True) or {}
+    industry = body.get("industry", "insurance")
+    pid = body.get("productId")
+    if industry not in INDUSTRIES:
+        return err(400, "参数校验失败", {"industry": "无效"})
+    prod = find_product(industry, pid)
+    if not prod:
+        return err(404, "资源不存在")
+    cpid = (body.get("compareProductId") or "").strip()
+    compare_prod = find_product(industry, cpid) if (cpid and cpid != pid) else None
+    persona = store.get_script_persona(info["username"])
+    if isinstance(body.get("persona"), dict):
+        persona = {**persona, **{k: v for k, v in body["persona"].items() if k in store.DEFAULT_SCRIPT_PERSONA}}
+    res = predict_next_followups(
+        industry, prod,
+        current_text=(body.get("text") or "").strip(),
+        last_question=(body.get("lastQuestion") or "").strip(),
+        last_intent=(body.get("lastIntent") or "").strip(),
+        round_num=body.get("round", 2),
+        compare_prod=compare_prod,
+        persona=persona,
+    )
+    return ok(res)
 
 @app.post("/api/v1/script/feedback")
 def api_script_feedback():

@@ -93,6 +93,33 @@
   .prod-mini b { color:var(--pri); }
   .log-line { border-bottom:1px solid #eef0f4; padding:8px 0; font-size:13px; }
   @media (max-width:720px){ .guide-stage { flex:1 1 100%; } }
+  /* 话术助手增强样式 */
+  .pill-group { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
+  .pill { border:1px solid #d1d5db; background:#fff; color:#374151; padding:5px 12px; border-radius:16px; font-size:12px; cursor:pointer; transition:.15s; }
+  .pill:hover { border-color:var(--pri); color:var(--pri); }
+  .pill.active { background:var(--pri); border-color:var(--pri); color:#fff; font-weight:600; }
+  .persona-panel { margin-top:10px; padding:12px; background:#f8faff; border:1px solid #dbeafe; border-radius:8px; }
+  .obj-panel { margin-top:10px; padding:12px; background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; }
+  .ver-tabs { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .ver-tab { border:1px solid #d1d5db; background:#fff; color:#374151; padding:6px 14px; border-radius:8px; font-size:13px; cursor:pointer; }
+  .ver-tab.active { background:#ede9fe; border-color:var(--pri); color:var(--pri); font-weight:600; }
+  .obj-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; margin:8px 0 12px; }
+  .obj-step { background:#fffbeb; border-left:3px solid #f59e0b; padding:8px 10px; border-radius:6px; font-size:12px; line-height:1.6; }
+  .obj-step b { color:#b45309; display:block; margin-bottom:2px; }
+  .cmp-box { background:#f8faff; border:1px solid #e0e7ff; border-radius:8px; padding:10px; margin:8px 0 12px; }
+  .cmp-advice { font-size:12px; color:#4338ca; margin-top:6px; background:#eef2ff; padding:6px 10px; border-radius:6px; }
+  .check-bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; }
+  .fix-tip { font-size:12px; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; padding:6px 10px; border-radius:6px; margin-top:6px; }
+  .fu-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin-top:6px; }
+  .fu-card { background:#f8fafc; border:1px solid #e5e7eb; border-radius:8px; padding:10px; font-size:12px; line-height:1.6; }
+  .fu-card .fu-q { font-weight:600; color:#1f2430; margin-bottom:4px; }
+  .fu-card .fu-a { color:#374151; margin:6px 0; }
+  .rb-wrap details summary { cursor:pointer; font-size:13px; font-weight:600; color:#b91c1c; padding:6px 0; user-select:none; }
+  .rb-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .rb-bad { background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:8px; font-size:12px; line-height:1.5; }
+  .rb-good { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:8px; font-size:12px; line-height:1.5; }
+  .rb-reason { font-size:11px; color:var(--sub); margin-top:4px; grid-column:1 / -1; }
+  @media (max-width:720px){ .rb-row { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -154,10 +181,10 @@ function logout(){
   ME = null; localStorage.removeItem('sm_token'); localStorage.removeItem('sm_user');
   location.reload();
 }
-(function(){
+window.addEventListener('DOMContentLoaded', () => {
   const t = localStorage.getItem('sm_token'), u = localStorage.getItem('sm_user');
-  if(t && u){ try { ME = JSON.parse(u); boot(); } catch(e){} }
-})();
+  if(t && u){ try { ME = JSON.parse(u); boot(); } catch(e){ console.error('自动登录初始化失败:', e); } }
+});
 
 // ==================== 角色菜单 ====================
 const MENUS = {
@@ -321,24 +348,87 @@ PAGES.calc = () => `
 
 PAGES.script = () => `
   <div class="card">
-    <h2>话术生成 <span class="hint" id="script-engine"></span></h2>
-    <div class="row">
-      <div class="field"><label>行业</label><select id="script-ind"><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
-      <div class="field"><label>产品</label><select id="script-pkg"></select></div>
-      <div class="field"><label>推荐等级</label><select id="script-level"><option value="1">1 强推荐</option><option value="2" selected>2 推荐</option><option value="3">3 可选</option></select></div>
-      <div class="field"><label>画像标签(逗号分隔)</label><input id="script-tags" placeholder="有孩家庭,预算明确"></div>
-      <button class="btn" id="btn-script">生成话术</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <h2 style="margin:0;">话术生成 <span class="hint" id="script-engine"></span></h2>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="tag ok" id="persona-badge" style="display:none;"></span>
+        <button class="btn sm gray" id="btn-persona-toggle" type="button">🎨 个人风格名片</button>
+      </div>
     </div>
-    <div class="hint" id="guide-pick-tip">提示：可在<a href="#" onclick="showPage('guide');return false;" style="color:var(--pri);">语音导购</a>对话中的推荐卡片点击"选用话术"带过来。</div>
+    <div id="persona-panel" class="persona-panel" style="display:none;">
+      <div style="font-size:13px;font-weight:600;color:var(--pri);margin-bottom:8px;">个人风格名片（自动贴合你的口吻，去 AI 味）</div>
+      <div class="row">
+        <div class="field" style="max-width:140px;"><label>称呼习惯</label><input id="p-salutation" placeholder="如：您好 / 姐 / 哥"></div>
+        <div class="field" style="max-width:150px;"><label>表情风格</label><select id="p-emoji"><option value="none">正式不用表情</option><option value="light">适度点缀(1个)</option></select></div>
+        <div class="field" style="max-width:180px;"><label>结尾署名</label><input id="p-signature" placeholder="如：小王顾问"></div>
+        <div class="field" style="flex:2;"><label>口癖/风格备注（如短句/口语/专业/自定义口头禅）</label><input id="p-tone" placeholder="如：多用短句更口语，随时找我聊"></div>
+        <button class="btn sm" id="btn-persona-save" type="button">保存名片</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <div class="field" style="max-width:130px;"><label>行业</label><select id="script-ind"><option value="insurance">保险企业</option><option value="mall">线上商城</option><option value="telecom">运营商套餐</option></select></div>
+      <div class="field"><label>主推产品</label><select id="script-pkg"></select></div>
+      <div class="field"><label>对比产品（可选）</label><select id="script-cmp"><option value="">不对比</option></select></div>
+      <div class="field" style="max-width:120px;"><label>推荐等级</label><select id="script-level"><option value="1">1 强推荐</option><option value="2" selected>2 推荐</option><option value="3">3 可选</option></select></div>
+      <div class="field"><label>画像标签(逗号分隔)</label><input id="script-tags" placeholder="有孩家庭,预算明确"></div>
+    </div>
+    <div style="margin-top:10px;">
+      <label style="font-size:12px;color:var(--sub);">沟通场景</label>
+      <div class="pill-group" id="script-scenes">
+        <button type="button" class="pill active" data-scene="pitch">卖点推介</button>
+        <button type="button" class="pill" data-scene="icebreak">破冰开场</button>
+        <button type="button" class="pill" data-scene="discovery">需求挖掘</button>
+        <button type="button" class="pill" data-scene="objection">异议处理</button>
+        <button type="button" class="pill" data-scene="closing">促单逼单</button>
+        <button type="button" class="pill" data-scene="followup">老客回访/续保</button>
+      </div>
+    </div>
+    <div id="objection-panel" class="obj-panel" style="display:none;">
+      <label style="font-size:12px;color:#b45309;font-weight:600;">高频抗性快捷选择</label>
+      <div class="pill-group" id="obj-tags" style="margin-bottom:8px;">
+        <button type="button" class="pill active" data-obj="太贵了">太贵了</button>
+        <button type="button" class="pill" data-obj="再考虑一下">再考虑一下</button>
+        <button type="button" class="pill" data-obj="问问家人">问问家人</button>
+        <button type="button" class="pill" data-obj="已有同类产品">已有同类产品</button>
+        <button type="button" class="pill" data-obj="担心售后理赔">担心售后理赔</button>
+      </div>
+      <div class="field"><label>客户原话（可选，让化解更贴切）</label><input id="obj-quote" placeholder="例如：这保费一年六千感觉有点贵，我再想想吧"></div>
+    </div>
+    <div class="row" style="margin-top:12px;align-items:center;justify-content:space-between;">
+      <div class="hint" id="guide-pick-tip" style="margin:0;">提示：可在<a href="#" onclick="showPage('guide');return false;" style="color:var(--pri);">语音导购</a>对话中的推荐卡片点击"选用话术"带过来。</div>
+      <button class="btn" id="btn-script" type="button">生成话术</button>
+    </div>
   </div>
   <div class="card" id="script-result" style="display:none;">
-    <h2>话术 <span class="ai-mark">AI 生成 · 可编辑</span></h2>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+      <h2 style="margin:0;">话术结果 <span class="ai-mark" id="script-scene-badge">AI 生成 · 可编辑</span></h2>
+      <button class="btn sm gray" id="btn-copy-script" type="button">复制当前话术</button>
+    </div>
+    <div id="script-persona-applied" style="font-size:12px;margin-bottom:8px;"></div>
+    <div class="ver-tabs" id="script-ver-tabs"></div>
+    <div id="script-cmp-box" style="display:none;"></div>
+    <div id="script-obj-box" style="display:none;"></div>
     <textarea class="script" id="script-text"></textarea>
+    <div class="check-bar">
+      <div id="script-checks" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;"></div>
+      <button class="btn sm" id="btn-script-fix" type="button" style="display:none;background:#dc2626;">🛠️ 一键合规修复</button>
+    </div>
+    <div id="script-fix-tip" class="fix-tip" style="display:none;"></div>
     <div class="section-title">要点结构</div><div id="script-points"></div>
-    <div class="section-title">生成校验</div><div id="script-checks"></div>
     <div class="row" style="margin-top:10px;">
-      <button class="btn" id="btn-adopt">采纳</button>
-      <button class="btn gray" id="btn-reject">不采纳</button>
+      <button class="btn" id="btn-adopt" type="button">采纳</button>
+      <button class="btn gray" id="btn-reject" type="button">不采纳</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px;">
+      <div class="section-title" style="margin:0;">客户追问预测 &amp; 二轮接招话术 <span class="tag t" id="fu-round-badge">第 1 轮</span></div>
+      <button class="btn sm gray" id="btn-fu-back" type="button" style="display:none;">↩ 返回上一轮</button>
+    </div>
+    <div id="script-followups" class="fu-grid"></div>
+    <div class="rb-wrap" style="margin-top:14px;">
+      <details>
+        <summary>避坑红黑榜（点击展开：不要这样说 ❌ vs 建议这样说 ✅）</summary>
+        <div id="script-redblack"></div>
+      </details>
     </div>
   </div>`;
 
@@ -860,50 +950,379 @@ async function initCalc(){
 
 // ---------- 话术助手 ----------
 async function initScript(){
+  let curScene = 'pitch';
+  let curObjTag = '太贵了';
+  let curVersions = [];
+  let curKeyPoints = [];
+  let curPersona = null;
+  let cachedProducts = [];
+  let checkTimer = null;
+  let curFollowUps = [];
+  let curFuRound = 1;
+  let curFuContext = '';
+  let fuHistory = [];
+
+  const getLivePersona = () => ({
+    salutation: ($('#p-salutation')?.value || '您好').trim() || '您好',
+    emojiStyle: $('#p-emoji')?.value || 'none',
+    signature: ($('#p-signature')?.value || '').trim(),
+    toneNote: ($('#p-tone')?.value || '').trim(),
+  });
+
+  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+  const renderPersonaBadge = p => {
+    const badge = $('#persona-badge');
+    if(!badge) return;
+    if(p && (p.salutation && p.salutation !== '您好' || p.emojiStyle === 'light' || p.signature)){
+      const parts = [p.salutation || '您好'];
+      if(p.emojiStyle === 'light') parts.push('带表情');
+      if(p.signature) parts.push(p.signature);
+      badge.textContent = '名片：' + parts.join(' · ');
+      badge.style.display = '';
+    } else {
+      badge.style.display = 'none';
+    }
+  };
+
+  const loadPersona = async () => {
+    const d = await api('/script/persona');
+    if(d.code === 0 && d.data){
+      curPersona = d.data;
+      $('#p-salutation').value = d.data.salutation || '您好';
+      $('#p-emoji').value = d.data.emojiStyle || 'none';
+      $('#p-signature').value = d.data.signature || '';
+      $('#p-tone').value = d.data.toneNote || '';
+      renderPersonaBadge(d.data);
+    }
+  };
+
+  $('#btn-persona-toggle').onclick = () => {
+    const panel = $('#persona-panel');
+    panel.style.display = panel.style.display === 'none' ? '' : 'none';
+  };
+  $('#btn-persona-save').onclick = async () => {
+    const body = {
+      salutation: $('#p-salutation').value.trim() || '您好',
+      emojiStyle: $('#p-emoji').value,
+      signature: $('#p-signature').value.trim(),
+      toneNote: $('#p-tone').value.trim(),
+    };
+    const d = await api('/script/persona', {method:'PUT', body:JSON.stringify(body)});
+    if(d.code === 0){
+      curPersona = d.data;
+      renderPersonaBadge(d.data);
+      alert('个人风格名片已保存');
+      $('#persona-panel').style.display = 'none';
+      if($('#script-result').style.display !== 'none'){
+        $('#btn-script').click();
+      }
+    } else {
+      alert(d.message || '保存失败');
+    }
+  };
+
+  const syncCompareOptions = () => {
+    const mainPid = $('#script-pkg').value;
+    const prevCmp = $('#script-cmp').value;
+    $('#script-cmp').innerHTML = '<option value="">不对比</option>' +
+      cachedProducts.filter(p => p.productId !== mainPid).map(p =>
+        `<option value="${p.productId}">${esc(p.name)}（${p.premium||p.fee||p.price}元）</option>`).join('');
+    if(prevCmp && prevCmp !== mainPid && cachedProducts.some(p => p.productId === prevCmp)){
+      $('#script-cmp').value = prevCmp;
+    }
+  };
+
   const loadPkgs = async () => {
     const d = await api('/products?industry=' + $('#script-ind').value);
-    $('#script-pkg').innerHTML = d.data.list.map(p=>
-      `<option value="${p.productId}">${p.name}（${p.premium||p.fee||p.price}元）</option>`).join('');
+    cachedProducts = (d.data && d.data.list) || [];
+    $('#script-pkg').innerHTML = cachedProducts.map(p =>
+      `<option value="${p.productId}">${esc(p.name)}（${p.premium||p.fee||p.price}元）</option>`).join('');
+    syncCompareOptions();
   };
   $('#script-ind').onchange = loadPkgs;
-  loadPkgs();
+  $('#script-pkg').onchange = syncCompareOptions;
+
+  // 场景胶囊
+  document.querySelectorAll('#script-scenes .pill').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#script-scenes .pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      curScene = btn.dataset.scene;
+      $('#objection-panel').style.display = curScene === 'objection' ? '' : 'none';
+    };
+  });
+  // 异议快捷标签
+  document.querySelectorAll('#obj-tags .pill').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#obj-tags .pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      curObjTag = btn.dataset.obj;
+    };
+  });
+
+  const renderChecks = c => {
+    if(!c) return;
+    const badNums = (c.inconsistentNums && c.inconsistentNums.length) ? `（异常:${c.inconsistentNums.join(',')}）` : '';
+    const badWords = (c.sensitiveWords && c.sensitiveWords.length) ? `命中:${c.sensitiveWords.join('/')}` : '无';
+    $('#script-checks').innerHTML = `
+      <span class="tag ${c.fieldConsistency?'ok':'r'}">字段一致性 ${c.fieldConsistency?'通过':'未通过'+esc(badNums)}</span>
+      <span class="tag ${c.sensitiveWords.length===0?'ok':'r'}">敏感表述 ${esc(badWords)}</span>
+      <span class="tag ${c.lengthOk?'ok':'r'}">长度适配 ${c.lengthOk?'通过':'建议40-500字'}</span>
+      <span class="tag t">${c.charCount||0}字 · 约${c.speakSeconds||0}秒口播</span>`;
+    const needFix = !c.passed;
+    $('#btn-script-fix').style.display = needFix ? '' : 'none';
+  };
+
+  const runLiveCheck = async () => {
+    const text = $('#script-text').value;
+    const body = {
+      industry: $('#script-ind').value,
+      productId: $('#script-pkg').value,
+      compareProductId: $('#script-cmp').value || '',
+      text,
+    };
+    const d = await api('/script/check', {method:'POST', body:JSON.stringify(body)});
+    if(d.code === 0) renderChecks(d.data);
+  };
+
+  $('#script-text').addEventListener('input', () => {
+    $('#script-fix-tip').style.display = 'none';
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(runLiveCheck, 350);
+  });
+
+  $('#btn-script-fix').onclick = async () => {
+    const body = {
+      industry: $('#script-ind').value,
+      productId: $('#script-pkg').value,
+      compareProductId: $('#script-cmp').value || '',
+      text: $('#script-text').value,
+    };
+    const d = await api('/script/fix', {method:'POST', body:JSON.stringify(body)});
+    if(d.code !== 0){ alert(d.message || '修复失败'); return; }
+    $('#script-text').value = d.data.text;
+    renderChecks(d.data.checks);
+    const changes = d.data.changes || [];
+    const tip = $('#script-fix-tip');
+    tip.textContent = changes.length ? '已完成合规修复：' + changes.join('；') : '当前文本未发现需要自动替换的违规词。';
+    tip.style.display = '';
+    if(window.wsAddScript){
+      const pkgName = $('#script-pkg').selectedOptions[0]?.textContent.split('（')[0] || '';
+      window.wsAddScript({text: d.data.text, keyPoints: curKeyPoints, productId: $('#script-pkg').value,
+        productName: pkgName, industry: $('#script-ind').value, level: Number($('#script-level').value)});
+    }
+  };
+
+  $('#btn-copy-script').onclick = async () => {
+    const txt = $('#script-text').value;
+    try {
+      await navigator.clipboard.writeText(txt);
+      alert('已复制当前话术');
+    } catch {
+      $('#script-text').select();
+      document.execCommand('copy');
+      alert('已复制当前话术');
+    }
+  };
+
+  const syncToWorkspace = txt => {
+    if(window.wsAddScript){
+      const pkgName = $('#script-pkg').selectedOptions[0]?.textContent.split('（')[0] || '';
+      window.wsAddScript({text: txt, keyPoints: curKeyPoints, productId: $('#script-pkg').value,
+        productName: pkgName, industry: $('#script-ind').value, level: Number($('#script-level').value)});
+    }
+  };
+
+  const selectVersion = idx => {
+    const v = curVersions[idx];
+    if(!v) return;
+    document.querySelectorAll('#script-ver-tabs .ver-tab').forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+    });
+    $('#script-text').value = v.text;
+    $('#script-fix-tip').style.display = 'none';
+    renderChecks(v.checks);
+    syncToWorkspace(v.text);
+  };
+
+  await Promise.all([loadPkgs(), loadPersona()]);
+
   // 从导购带来的选择
   const pick = sessionStorage.getItem('pick_product');
   if(pick){
     const {pid, level} = JSON.parse(pick);
     sessionStorage.removeItem('pick_product');
     const d = await api('/industries');
-    // 找到产品所属行业
     for(const ind of d.data.list){
       const pd = await api('/products?industry=' + ind.code);
       if(pd.data.list.some(p=>p.productId===pid)){ $('#script-ind').value = ind.code; break; }
     }
     await loadPkgs();
     $('#script-pkg').value = pid;
+    syncCompareOptions();
     if(level) $('#script-level').value = String(level);
     $('#btn-script').click();
   }
+
+  const renderFollowUps = (fus, roundNum, contextLabel) => {
+    curFollowUps = fus || [];
+    curFuRound = roundNum || 1;
+    curFuContext = contextLabel || '';
+    const badge = $('#fu-round-badge');
+    if(badge){
+      badge.textContent = curFuRound > 1 && curFuContext
+        ? `第 ${curFuRound} 轮 · 承接「${curFuContext}」`
+        : `第 ${curFuRound} 轮`;
+    }
+    const backBtn = $('#btn-fu-back');
+    if(backBtn) backBtn.style.display = fuHistory.length ? '' : 'none';
+
+    $('#script-followups').innerHTML = curFollowUps.map((f, idx) => `
+      <div class="fu-card">
+        <div class="fu-q">追问 ${idx+1}：${esc(f.question)} <span class="tag t" style="font-size:10px;">${esc(f.intent||'常见疑问')}</span></div>
+        <div class="fu-a"><b>接招：</b>${esc(f.reply)}</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn sm gray fu-copy" data-idx="${idx}">复制</button>
+          <button type="button" class="btn sm fu-use" data-idx="${idx}">填入编辑框</button>
+        </div>
+      </div>`).join('') || '<div class="hint">暂无追问预测</div>';
+
+    document.querySelectorAll('.fu-copy').forEach(btn => {
+      btn.onclick = async () => {
+        const txt = (curFollowUps[Number(btn.dataset.idx)] || {}).reply || '';
+        try { await navigator.clipboard.writeText(txt); alert('已复制接招话术'); } catch { alert(txt); }
+      };
+    });
+    document.querySelectorAll('.fu-use').forEach(btn => {
+      btn.onclick = async () => {
+        const picked = curFollowUps[Number(btn.dataset.idx)] || {};
+        const txt = picked.reply || '';
+        if(!txt) return;
+        fuHistory.push({
+          text: $('#script-text').value,
+          followUps: curFollowUps,
+          round: curFuRound,
+          context: curFuContext,
+        });
+        $('#script-text').value = txt;
+        runLiveCheck();
+        syncToWorkspace(txt);
+        $('#script-followups').innerHTML = '<div class="hint">正在推演下一轮客户追问…</div>';
+        const d = await api('/script/followups', {
+          method: 'POST',
+          body: JSON.stringify({
+            industry: $('#script-ind').value,
+            productId: $('#script-pkg').value,
+            compareProductId: $('#script-cmp').value || '',
+            text: txt,
+            lastQuestion: picked.question || '',
+            lastIntent: picked.intent || '',
+            round: curFuRound + 1,
+            persona: getLivePersona(),
+          }),
+        });
+        if(d.code === 0 && d.data){
+          renderFollowUps(d.data.followUps, d.data.round, d.data.context);
+        } else {
+          const prev = fuHistory.pop();
+          if(prev) renderFollowUps(prev.followUps, prev.round, prev.context);
+        }
+      };
+    });
+  };
+
+  $('#btn-fu-back').onclick = () => {
+    const prev = fuHistory.pop();
+    if(!prev) return;
+    $('#script-text').value = prev.text;
+    runLiveCheck();
+    syncToWorkspace(prev.text);
+    renderFollowUps(prev.followUps, prev.round, prev.context);
+  };
+
   $('#btn-script').onclick = async () => {
-    const body = {industry:$('#script-ind').value, productId:$('#script-pkg').value,
-      level:Number($('#script-level').value), profileTags:$('#script-tags').value.split(/[,，]/).filter(Boolean)};
+    const body = {
+      industry: $('#script-ind').value,
+      productId: $('#script-pkg').value,
+      compareProductId: $('#script-cmp').value || '',
+      level: Number($('#script-level').value),
+      sceneType: curScene,
+      objectionTag: curScene === 'objection' ? curObjTag : '',
+      customerQuote: curScene === 'objection' ? ($('#obj-quote').value || '').trim() : '',
+      profileTags: $('#script-tags').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean),
+      persona: getLivePersona(),
+    };
     const d = await api('/script/generate', {method:'POST', body:JSON.stringify(body)});
     if(d.code !== 0){ alert(d.message); return; }
     const s = d.data;
     $('#script-engine').textContent = s.engine === 'llm' ? '大模型生成' : '模板生成（未配置大模型）';
+    $('#script-scene-badge').textContent = `${s.sceneLabel || '卖点推介'} · ${s.engine === 'llm' ? '大模型' : '模板'} · 可编辑`;
     $('#script-result').style.display = '';
-    $('#script-text').value = s.text;
-    $('#script-points').innerHTML = (s.keyPoints||[]).map(p=>`<span class="tag t">${p}</span>`).join('');
-    // 同步到销售会话工作台的"可用话术"
-    if(window.wsAddScript){
-      const pkgName = $('#script-pkg').selectedOptions[0]?.textContent.split('（')[0] || '';
-      window.wsAddScript({text: s.text, keyPoints: s.keyPoints, productId: $('#script-pkg').value,
-        productName: pkgName, industry: $('#script-ind').value, level: Number($('#script-level').value)});
+    $('#script-fix-tip').style.display = 'none';
+
+    const paBox = $('#script-persona-applied');
+    const applied = s.personaApplied || [];
+    if(applied.length){
+      paBox.innerHTML = `<div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#15803d;padding:6px 10px;border-radius:6px;">🎨 已应用个人风格名片：${applied.map(x => `<span class="tag ok" style="margin:0 2px;">${esc(x)}</span>`).join('')}</div>`;
+    } else {
+      paBox.innerHTML = `<div class="hint" style="margin:0;">当前使用默认称呼（您好）。可在右上角 <a href="#" id="link-open-persona" style="color:var(--pri);">🎨 个人风格名片</a> 自定义称呼、表情、口癖和署名。</div>`;
+      const lnk = $('#link-open-persona');
+      if(lnk) lnk.onclick = e => { e.preventDefault(); $('#persona-panel').style.display = ''; $('#p-salutation').focus(); };
     }
-    const c = s.checks;
-    $('#script-checks').innerHTML = `
-      <span class="tag ${c.fieldConsistency?'ok':'r'}">字段一致性 ${c.fieldConsistency?'通过':'未通过'}</span>
-      <span class="tag ${c.sensitiveWords.length===0?'ok':'r'}">敏感表述 ${c.sensitiveWords.length===0?'无':'命中:'+c.sensitiveWords.join('/')}</span>
-      <span class="tag ${c.lengthOk?'ok':'r'}">长度适配 ${c.lengthOk?'通过':'未通过'}</span>`;
+
+    curKeyPoints = s.keyPoints || [];
+    curVersions = (s.versions && s.versions.length) ? s.versions : [{style:'default', label:'默认版', text:s.text, checks:s.checks}];
+    $('#script-ver-tabs').innerHTML = curVersions.map((v, i) =>
+      `<button type="button" class="ver-tab ${i===0?'active':''}" data-idx="${i}">${esc(v.label)}</button>`).join('');
+    document.querySelectorAll('#script-ver-tabs .ver-tab').forEach(btn => {
+      btn.onclick = () => selectVersion(Number(btn.dataset.idx));
+    });
+
+    // 双产品对比表
+    const cmpBox = $('#script-cmp-box');
+    if(s.comparison && s.comparison.rows){
+      cmpBox.style.display = '';
+      cmpBox.className = 'cmp-box';
+      cmpBox.innerHTML = `<div class="section-title" style="margin-top:0;">双产品对比</div>
+        <table><thead><tr><th>维度</th><th>${esc(s.comparison.primary.name)}</th><th>${esc(s.comparison.secondary.name)}</th><th>差异</th></tr></thead>
+        <tbody>${s.comparison.rows.map(r => `<tr><td>${esc(r.dim)}</td><td>${esc(r.a)}</td><td>${esc(r.b)}</td><td style="font-size:12px;color:#4b5563;">${esc(r.diff)}</td></tr>`).join('')}</tbody></table>
+        <div class="cmp-advice">选型建议：${esc(s.comparison.advice)}</div>`;
+    } else {
+      cmpBox.style.display = 'none';
+      cmpBox.innerHTML = '';
+    }
+
+    // 异议三段式拆解
+    const objBox = $('#script-obj-box');
+    if(s.objectionStructure){
+      objBox.style.display = '';
+      objBox.innerHTML = `<div class="section-title" style="margin-top:0;">异议攻坚三段式（${esc(s.objectionStructure.objectionTag || curObjTag)}）</div>
+        <div class="obj-steps">
+          <div class="obj-step"><b>① 共情缓冲</b>${esc(s.objectionStructure.empathy)}</div>
+          <div class="obj-step"><b>② 拆解化解</b>${esc(s.objectionStructure.resolve)}</div>
+          <div class="obj-step"><b>③ 轻推进</b>${esc(s.objectionStructure.advance)}</div>
+        </div>`;
+    } else {
+      objBox.style.display = 'none';
+      objBox.innerHTML = '';
+    }
+
+    selectVersion(0);
+    $('#script-points').innerHTML = curKeyPoints.map(p=>`<span class="tag t">${esc(p)}</span>`).join('');
+
+    // 追问预测与二轮接招（重置为第 1 轮）
+    fuHistory = [];
+    renderFollowUps(s.followUps || [], 1, '');
+
+    // 红黑榜反面对比
+    const rbs = s.redBlackList || [];
+    $('#script-redblack').innerHTML = rbs.map(r => `
+      <div class="rb-row">
+        <div class="rb-bad"><b style="color:#b91c1c;">❌ 不要这样说：</b>${esc(r.bad)}</div>
+        <div class="rb-good"><b style="color:#15803d;">✅ 建议这样说：</b>${esc(r.good)}</div>
+        <div class="rb-reason">原因：${esc(r.reason)}</div>
+      </div>`).join('') || '<div class="hint">暂无避坑示例</div>';
   };
   $('#btn-adopt').onclick = () => api('/script/feedback', {method:'POST', body:JSON.stringify({productId:$('#script-pkg').value, adopted:true})}).then(()=>alert('已记录采纳'));
   $('#btn-reject').onclick = () => api('/script/feedback', {method:'POST', body:JSON.stringify({productId:$('#script-pkg').value, adopted:false})}).then(()=>alert('已记录反馈'));
